@@ -46,7 +46,7 @@ export function computeCategoryNets(
   scores: Array<{
     goodScore: number | null;
     harmScore: number | null;
-    subCriterion: { categoryId: string; category: { number: number } };
+    subCriterion: { category: { number: number } };
   }>
 ): CategoryNets {
   const buckets: Record<number, number[]> = {};

@@ -17,8 +17,10 @@ import {
 } from "@/lib/votes";
 import {
   getCommunityScoresForSubCriterion,
+  getOwnScoresForSubCriterion,
   emptyCommunityScore,
   type CommunityScore,
+  type OwnScore,
 } from "@/lib/community-scores";
 
 // No generateStaticParams here, on purpose. This page reads the session
@@ -85,9 +87,14 @@ export default async function SubCriterionPage(
   // Each row's vote target is keyed by (presidentId, subCriterionId).
   const subTargetIds = ranked.map((s) => `${s.presidentId}:${sub.id}`);
   const presidentIds = ranked.map((s) => s.presidentId);
-  const [voteCounts, communityScores] = await Promise.all([
+  const [voteCounts, communityScores, ownScores] = await Promise.all([
     getVoteCounts("sub_criterion", subTargetIds, user?.id ?? null),
     getCommunityScoresForSubCriterion(sub.id, presidentIds),
+    // The visitor's own scores on this sub-criterion, in one query; each row
+    // below used to look its own up.
+    user
+      ? getOwnScoresForSubCriterion(user.id, sub.id)
+      : new Map<string, OwnScore>(),
   ]);
 
   return (
@@ -142,6 +149,7 @@ export default async function SubCriterionPage(
               subCriterionId={sub.id}
               subCriterionLabel={`${sub.number} ${sub.name}`}
               user={user}
+              ownScore={ownScores.get(s.presidentId) ?? null}
             />
           );
         })}
@@ -178,12 +186,14 @@ function Row({
   subCriterionId,
   subCriterionLabel,
   user,
+  ownScore,
 }: {
   rank: number;
   s: PresidentScoreOnSub;
   voteTargetId: string;
   voteCounts: VoteCounts;
   communityScore: CommunityScore;
+  ownScore: OwnScore | null;
   subCriterionId: string;
   subCriterionLabel: string;
   user: SessionUser | null;
@@ -223,6 +233,7 @@ function Row({
             subCriterionLabel={subCriterionLabel}
             presidentDisplayName={s.displayName}
             user={user}
+            existing={ownScore}
           />
         </div>
       </div>

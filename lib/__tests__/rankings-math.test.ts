@@ -39,7 +39,6 @@ function score(
     goodScore,
     harmScore,
     subCriterion: {
-      categoryId: `cat-${categoryNumber}`,
       category: { number: categoryNumber },
     },
   };

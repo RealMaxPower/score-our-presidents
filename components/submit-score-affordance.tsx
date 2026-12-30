@@ -3,7 +3,7 @@ import Link from "next/link";
 import { UserScoreForm } from "./user-score-form";
 import type { SessionUser } from "@/lib/auth";
 import { evaluateEligibility } from "@/lib/user-scores";
-import { getUserScoreFor } from "@/lib/community-scores";
+import type { OwnScore } from "@/lib/community-scores";
 
 interface Props {
   presidentId: string;
@@ -11,6 +11,12 @@ interface Props {
   subCriterionLabel: string;
   presidentDisplayName: string;
   user: SessionUser | null;
+  /**
+   * The user's own earlier score for this row, if any. The page loads all of
+   * them in one query and hands each row its own; this component does not
+   * touch the database.
+   */
+  existing: OwnScore | null;
 }
 
 /**
@@ -19,12 +25,13 @@ interface Props {
  *   - signed-in but not eligible: faded button + explanation
  *   - eligible: collapsible <details> with the submission form
  */
-export async function SubmitScoreAffordance({
+export function SubmitScoreAffordance({
   presidentId,
   subCriterionId,
   subCriterionLabel,
   presidentDisplayName,
   user,
+  existing,
 }: Props) {
   if (!user) {
     return (
@@ -51,7 +58,6 @@ export async function SubmitScoreAffordance({
     );
   }
 
-  const existing = await getUserScoreFor(user.id, presidentId, subCriterionId);
   const existingForForm = existing
     ? {
         goodScore: existing.goodScore ?? 5,

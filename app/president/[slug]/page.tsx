@@ -19,8 +19,10 @@ import {
 } from "@/lib/votes";
 import {
   getCommunityScoresForPresident,
+  getOwnScoresForPresident,
   emptyCommunityScore,
   type CommunityScore,
+  type OwnScore,
 } from "@/lib/community-scores";
 
 // No generateStaticParams here, on purpose. This page reads the session
@@ -103,7 +105,7 @@ export default async function PresidentPage(props: {
   // Batch all vote counts into one query pair (see getVoteCountsForTargets):
   // three separate getVoteCounts calls here previously fanned out to six
   // concurrent connections and exhausted the pool (P2024) under load/cold start.
-  const [votes, communityScores] = await Promise.all([
+  const [votes, communityScores, ownScores] = await Promise.all([
     getVoteCountsForTargets(
       {
         president: presidentTargetIds,
@@ -113,6 +115,11 @@ export default async function PresidentPage(props: {
       user?.id ?? null
     ),
     getCommunityScoresForPresident(president.id, allSubIds),
+    // The visitor's own scores for this president, in one query; each of the
+    // 56 rows below used to look its own up.
+    user
+      ? getOwnScoresForPresident(user.id, president.id)
+      : new Map<string, OwnScore>(),
   ]);
   const presidentVotes = votes.president;
   const categoryVotes = votes.category;
@@ -287,6 +294,7 @@ export default async function PresidentPage(props: {
                           communityScores.get(sub.id) ?? emptyCommunityScore()
                         }
                         user={user}
+                        ownScore={ownScores.get(sub.id) ?? null}
                       />
                     );
                   })}
@@ -308,6 +316,7 @@ function SubCriterionRow({
   voteCounts,
   communityScore,
   user,
+  ownScore,
 }: {
   sub: {
     id: string;
@@ -331,6 +340,7 @@ function SubCriterionRow({
   voteCounts: VoteCounts;
   communityScore: CommunityScore;
   user: SessionUser | null;
+  ownScore: OwnScore | null;
 }) {
   return (
     <li className="py-3 first:pt-0 last:pb-0">
@@ -399,6 +409,7 @@ function SubCriterionRow({
           subCriterionLabel={`${sub.number} ${sub.name}`}
           presidentDisplayName={presidentDisplayName}
           user={user}
+          existing={ownScore}
         />
       </div>
       <EvidenceList items={sub.evidence} />

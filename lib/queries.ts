@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { prisma } from "./prisma";
 import {
   computeCategoryNets,
@@ -69,7 +70,10 @@ function parseSubNumber(n: string): [number, number] {
   return [parseInt(a, 10), parseInt(b, 10)];
 }
 
-export async function getPresidentBySlug(
+// cache(): the page and its generateMetadata both need the scorecard, and
+// used to run this query (the heaviest on the site: every score and every
+// evidence row of a president) twice per page view.
+export const getPresidentBySlug = cache(async function getPresidentBySlug(
   slug: string
 ): Promise<PresidentScorecard | null> {
   const president = await prisma.president.findUnique({
@@ -78,7 +82,6 @@ export async function getPresidentBySlug(
       expertScores: {
         include: {
           subCriterion: { include: { category: true } },
-          _count: { select: { evidence: true } },
           evidence: {
             orderBy: [{ tier: "asc" }, { createdAt: "asc" }],
           },
@@ -145,7 +148,7 @@ export async function getPresidentBySlug(
           tentativeLongTail: score.tentativeLongTail,
           scoreStatus: score.scoreStatus,
           eraContext: score.eraContext,
-          evidenceCount: score._count.evidence,
+          evidenceCount: score.evidence.length,
           evidence: score.evidence.map((e) => ({
             sourceUrl: e.sourceUrl,
             citation: e.citation,
@@ -190,7 +193,7 @@ export async function getPresidentBySlug(
     catTenDropped: nets[10] === null,
     categories: blocks,
   };
-}
+});
 
 export async function getPresidentSlugs(): Promise<string[]> {
   const presidents = await prisma.president.findMany({
@@ -232,7 +235,8 @@ export interface SubCriterionPage {
   scores: PresidentScoreOnSub[];
 }
 
-export async function getSubCriterionByNumber(
+// cache(): shared by the page and its generateMetadata, as above.
+export const getSubCriterionByNumber = cache(async function getSubCriterionByNumber(
   number: string
 ): Promise<SubCriterionPage | null> {
   const sub = await prisma.subCriterion.findUnique({
@@ -242,7 +246,6 @@ export async function getSubCriterionByNumber(
       expertScores: {
         include: {
           president: true,
-          _count: { select: { evidence: true } },
           evidence: {
             orderBy: [{ tier: "asc" }, { createdAt: "asc" }],
           },
@@ -272,7 +275,7 @@ export async function getSubCriterionByNumber(
       tentativeLongTail: s.tentativeLongTail,
       scoreStatus: s.scoreStatus,
       eraContext: s.eraContext,
-      evidenceCount: s._count.evidence,
+      evidenceCount: s.evidence.length,
       evidence: s.evidence.map((e) => ({
         sourceUrl: e.sourceUrl,
         citation: e.citation,
@@ -304,7 +307,7 @@ export async function getSubCriterionByNumber(
     category: { number: sub.category.number, name: sub.category.name },
     scores,
   };
-}
+});
 
 export async function getSubCriterionNumbers(): Promise<string[]> {
   const subs = await prisma.subCriterion.findMany({ select: { number: true } });
