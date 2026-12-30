@@ -288,13 +288,20 @@ The validator runs at server startup, not at edit time. A bad value won't be cau
 
 ### 7.3 Re-seeding
 
-`pnpm db:seed` is idempotent (uses upserts keyed on `slug` / `number`). Running it again after editing a `scores/*.yaml` file picks up the changes:
+`pnpm db:seed` is safe to re-run (upserts keyed on `slug` / `number`). Running it again after editing a `scores/*.yaml` file brings the database in line with the files:
 
 ```bash
 DATABASE_URL="<POSTGRES_URL_NON_POOLING>" pnpm db:seed
 ```
 
-User-submitted scores (`UserScore`, `Vote`, etc.) are untouched — only reference data is upserted.
+What a re-seed does:
+
+- **Validates first.** Every score file is checked before the first write: the structural schema, and that it holds exactly the 56 sub-criteria, each once, under its own category. If any file fails, the seed prints every problem, exits non-zero, and writes nothing.
+- **Updates every field.** President metadata (term dates, party, notes, order), category and sub-criterion names, lens presets, scores and flags are all written on update, not only when a row is first created.
+- **Replaces evidence.** Each president's expert evidence is replaced with what the file holds now, so evidence removed from a file is removed from the database. Evidence row ids change on every seed.
+- **One transaction per president.** If the seed fails part-way, the president being written is left exactly as they were. Presidents written earlier in the same run stay updated; fix the cause and run it again.
+
+User-submitted data (`UserScore`, `UserVote`, bookmarks, weights) is untouched.
 
 ### 7.4 Monitoring
 

@@ -13,7 +13,8 @@
 // Non-identifying aggregate snapshots have no user FK and intentionally remain.
 
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { runInTransaction } from "@/lib/prisma";
+import { withExactEmail } from "@/lib/email-match";
 import { currentUser, clearSessionCookie } from "@/lib/auth";
 import { requireJsonContentType } from "@/lib/http";
 import { logAuditEvent } from "@/lib/audit";
@@ -33,17 +34,27 @@ export async function DELETE(request: Request) {
   // and the confirmation email.
   const { id, email, displayName } = user;
 
-  await prisma.$transaction([
+  // All three deletions commit together or not at all: a profile must never
+  // be removed while the sign-in identity that holds the email stays behind.
+  await runInTransaction(async (tx) => {
     // App-side identity + all owned data (cascades per schema).
-    prisma.userProfile.delete({ where: { id } }),
+    await tx.userProfile.delete({ where: { id } });
     // NextAuth identity. Match case-insensitively: auth `User.email` is not
-    // normalised to lowercase the way `UserProfile.email` is.
-    prisma.user.deleteMany({
+    // normalised to lowercase the way `UserProfile.email` is. The insensitive
+    // filter is a pattern match (`_` and `%` in an address are wildcards), so
+    // it only finds candidates; delete the exact matches, by id. Deleting
+    // a_b@example.com must not remove a.b@example.com's sign-in.
+    const candidates = await tx.user.findMany({
       where: { email: { equals: email, mode: "insensitive" } },
-    }),
+      select: { id: true, email: true },
+    });
+    const authUserIds = withExactEmail(candidates, email).map((u) => u.id);
+    if (authUserIds.length > 0) {
+      await tx.user.deleteMany({ where: { id: { in: authUserIds } } });
+    }
     // Pending magic-link tokens are keyed by the (lowercased) email identifier.
-    prisma.verificationToken.deleteMany({ where: { identifier: email } }),
-  ]);
+    await tx.verificationToken.deleteMany({ where: { identifier: email } });
+  });
 
   // Compliance record of the erasure. Append-only; never throws.
   await logAuditEvent({
