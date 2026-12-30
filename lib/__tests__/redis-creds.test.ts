@@ -38,6 +38,28 @@ describe("resolveRedisCreds", () => {
     ).toEqual({ url: "https://u.example", token: "utok" });
   });
 
+  it("ignores an empty UPSTASH_* pair and uses the KV_* pair", () => {
+    // A blank `UPSTASH_REDIS_REST_URL=` line next to real KV_* values used to
+    // win the `??` and leave the limiter with no client.
+    expect(
+      resolveRedisCreds({
+        UPSTASH_REDIS_REST_URL: "",
+        UPSTASH_REDIS_REST_TOKEN: "",
+        KV_REST_API_URL: "https://kv.example",
+        KV_REST_API_TOKEN: "kvtok",
+      })
+    ).toEqual({ url: "https://kv.example", token: "kvtok" });
+  });
+
+  it("never pairs one scheme's URL with the other's token", () => {
+    expect(
+      resolveRedisCreds({
+        UPSTASH_REDIS_REST_URL: "https://u.example",
+        KV_REST_API_TOKEN: "kvtok",
+      })
+    ).toBeNull();
+  });
+
   it("returns null when neither pair is complete", () => {
     expect(resolveRedisCreds({})).toBeNull();
     // URL without token, and token without URL, both incomplete → null.

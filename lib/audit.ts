@@ -46,6 +46,9 @@ export interface AuditEvent {
   metadata?: Record<string, unknown>;
 }
 
+// The User-Agent header is attacker-controlled and otherwise unbounded.
+const MAX_USER_AGENT_LENGTH = 512;
+
 export async function logAuditEvent(event: AuditEvent): Promise<void> {
   try {
     const ipAddress =
@@ -53,9 +56,11 @@ export async function logAuditEvent(event: AuditEvent): Promise<void> {
       (event.request ? getClientIp(event.request) : null) ??
       null;
     const userAgent =
-      event.userAgent ??
-      event.request?.headers.get("user-agent") ??
-      null;
+      (
+        event.userAgent ??
+        event.request?.headers.get("user-agent") ??
+        null
+      )?.slice(0, MAX_USER_AGENT_LENGTH) ?? null;
 
     await prisma.auditLog.create({
       data: {

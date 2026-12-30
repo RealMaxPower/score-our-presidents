@@ -51,7 +51,7 @@ export async function PATCH(
   if (!admin || !admin.isAdmin) {
     return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
   }
-  if (!(await isAdminUnlocked())) {
+  if (!(await isAdminUnlocked(admin))) {
     return NextResponse.json(
       { error: "ADMIN_LOCKED" },
       { status: 401 }
