@@ -19,7 +19,7 @@ import { isAdminUnlocked } from "@/lib/admin";
 import { logAuditEvent, type AuditAction } from "@/lib/audit";
 import { requireJsonContentType } from "@/lib/http";
 import { sendEmail } from "@/lib/emails/send";
-import { accountDeletedEmail } from "@/lib/emails/templates";
+import { accountSuspendedEmail } from "@/lib/emails/templates";
 
 const patchSchema = z
   .object({
@@ -175,12 +175,14 @@ export async function PATCH(
     });
   }
 
-  // Best-effort: notify the owner their account was deleted. Never block the
-  // admin action on email delivery (sendEmail swallows its own errors).
+  // Best-effort: notify the owner their account was suspended. A soft-delete
+  // removes nothing, so this is not the "your data has been removed" email.
+  // Never block the admin action on email delivery (sendEmail swallows its
+  // own errors).
   if (justSoftDeleted) {
     await sendEmail(
       target.email,
-      accountDeletedEmail({ displayName: target.displayName })
+      accountSuspendedEmail({ displayName: target.displayName })
     );
   }
 

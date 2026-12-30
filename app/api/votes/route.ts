@@ -11,6 +11,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { currentUser } from "@/lib/auth";
 import { VOTE_TARGET_TYPES, emptyVoteCounts } from "@/lib/votes";
+import { COUNTED_VOTER } from "@/lib/community-eligibility";
 import { enforce, VOTE_PER_MINUTE, VOTE_PER_HOUR } from "@/lib/rate-limit";
 import { requireJsonContentType } from "@/lib/http";
 
@@ -59,10 +60,30 @@ const deleteSchema = z
   })
   .superRefine(targetIdRefinement);
 
+/**
+ * Does the target of a vote exist? The id shape is validated above, but a
+ * well-formed id for nothing would otherwise be stored forever.
+ */
+async function targetExists(targetType: string, targetId: string): Promise<boolean> {
+  const [presidentId, otherId] = targetId.split(":");
+  const president = prisma.president.findUnique({
+    where: { id: presidentId },
+    select: { id: true },
+  });
+  if (targetType === "president") return (await president) !== null;
+  const other =
+    targetType === "category"
+      ? prisma.category.findUnique({ where: { id: otherId }, select: { id: true } })
+      : prisma.subCriterion.findUnique({ where: { id: otherId }, select: { id: true } });
+  const [p, o] = await Promise.all([president, other]);
+  return p !== null && o !== null;
+}
+
 async function countsFor(targetType: string, targetId: string, userId: string) {
   const grouped = await prisma.userVote.groupBy({
     by: ["direction"],
-    where: { targetType, targetId },
+    // Same rule as the page totals: suspended accounts are not counted.
+    where: { targetType, targetId, user: COUNTED_VOTER },
     _count: { _all: true },
   });
   const counts = emptyVoteCounts();
@@ -112,6 +133,10 @@ export async function POST(request: Request) {
     );
   }
   const { targetType, targetId, direction } = parsed.data;
+
+  if (!(await targetExists(targetType, targetId))) {
+    return NextResponse.json({ error: "TARGET_NOT_FOUND" }, { status: 404 });
+  }
 
   await prisma.userVote.upsert({
     where: {

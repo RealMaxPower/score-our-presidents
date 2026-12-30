@@ -52,8 +52,9 @@ export default async function CommunityWeightsPage() {
             Unlocks at N ≥ {DISPLAY_MIN_USERS}
           </div>
           <p className="text-sm text-charcoal-700 leading-relaxed">
-            Currently <strong>{agg.qualifyingUserCount}</strong> qualifying
-            user{agg.qualifyingUserCount === 1 ? "" : "s"}. The community
+            Currently <strong>{agg.contributorCount}</strong> qualifying
+            user{agg.contributorCount === 1 ? " has" : "s have"} saved weights.
+            The community
             aggregate is hidden until at least {DISPLAY_MIN_USERS} verified
             users with accounts older than {QUALIFYING_AGE_DAYS} day
             {QUALIFYING_AGE_DAYS === 1 ? "" : "s"} have saved their weights —
@@ -79,7 +80,8 @@ export default async function CommunityWeightsPage() {
       ) : (
         <section>
           <div className="text-[11px] uppercase tracking-[0.18em] text-charcoal-700 mb-4">
-            Based on N = {agg.qualifyingUserCount} qualifying users
+            Based on N = {agg.contributorCount} qualifying users with saved
+            weights
           </div>
           <table className="w-full text-sm border-y border-stone-300/60">
             <thead>
