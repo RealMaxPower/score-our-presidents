@@ -11,8 +11,12 @@ import { goto, waitForHydration } from "./capture.mjs";
 const THROWAWAY = { email: "regress-throwaway@example.com", name: "Regress Throwaway" };
 const LENSES = ["Progressive", "Conservative", "Realist", "Libertarian", "Internationalist", "Default"];
 
+// The ranking rows, in order. Found by structure, not by accessible name: the
+// rows used to carry an aria-label ("View X's full scorecard") that hid their
+// content from screen readers, and a ref without it must still be comparable
+// with one that has it.
 async function rankedSlugs(page) {
-  const links = page.getByRole("link", { name: /'s full scorecard$/ });
+  const links = page.locator('a[href^="/president/"]:has(h3)');
   return (await links.evaluateAll((els) => els.map((a) => a.getAttribute("href")))).map((h) =>
     h.replace("/president/", "")
   );
