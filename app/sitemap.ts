@@ -13,8 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Defensive: if the DB is briefly unreachable when a crawler hits this at
-  // runtime, emit just the static routes rather than a 500. Mirrors the
-  // generateStaticParams guards on /president/[slug] and /sub-criterion/[number].
+  // runtime, emit just the static routes rather than a 500.
   let slugs: string[] = [];
   let subNumbers: string[] = [];
   try {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { NETWORK_ERROR, failureMessage } from "@/lib/request-errors";
 
 interface PendingPatch {
   body: Record<string, unknown>;
@@ -42,20 +43,26 @@ export function UserRow({
   function patch(body: Record<string, unknown>) {
     setError(null);
     startTransition(async () => {
-      const res = await fetch(`/api/admin/users/${user.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      let res: Response;
+      try {
+        res = await fetch(`/api/admin/users/${user.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      } catch {
+        setError(NETWORK_ERROR);
+        return;
+      }
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
         // Unlock cookie expired mid-session — surface a re-unlock prompt
         // rather than a raw status code so the admin knows what to do.
         if (res.status === 401 && data?.error === "ADMIN_LOCKED") {
           setError("ADMIN_LOCKED");
           return;
         }
-        setError(data?.error ?? `HTTP ${res.status}`);
+        setError(failureMessage(res.status, data));
         return;
       }
       router.refresh();

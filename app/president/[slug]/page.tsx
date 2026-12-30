@@ -1,11 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  getPresidentBySlug,
-  getPresidentSlugs,
-  type EvidenceItem,
-} from "@/lib/queries";
+import { getPresidentBySlug, type EvidenceItem } from "@/lib/queries";
 import { fmtSigned, formatTerm, partyLabel } from "@/lib/format";
 import { SITE_NAME } from "@/lib/site-config";
 import { EvidenceList } from "@/components/evidence-list";
@@ -26,24 +22,13 @@ import {
   type CommunityScore,
 } from "@/lib/community-scores";
 
-export async function generateStaticParams() {
-  // Guard the DB call so a first-deploy state (migrations not yet applied,
-  // empty database schema) doesn't crash the entire build. Returning an
-  // empty array means "no pre-rendered routes" — pages render dynamically
-  // on request. This page is dynamic regardless: it reads the session cookie
-  // via currentUser() (bookmark/vote state), so it can't be ISR-cached and has
-  // no `revalidate`; every request runs the live query below.
-  try {
-    const slugs = await getPresidentSlugs();
-    return slugs.map((slug) => ({ slug }));
-  } catch (e) {
-    console.warn(
-      "[president/[slug]] generateStaticParams: DB unavailable, deferring to runtime.",
-      e instanceof Error ? e.message : e
-    );
-    return [];
-  }
-}
+// No generateStaticParams here, on purpose. This page reads the session
+// (currentUser() here and in the root layout), so it is rendered per request
+// and can never be served from a build-time copy. Listing params anyway made
+// the route "static on first visit", and when the list came back empty at
+// build time (first deploy, empty table, a database blip that the old
+// try/catch turned into []), every first visit then failed at runtime with
+// "Page changed from static to dynamic". A dynamic page needs no list.
 
 export async function generateMetadata(props: {
   params: Promise<{ slug: string }>;

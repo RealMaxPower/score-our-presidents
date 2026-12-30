@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { NETWORK_ERROR, readFailure } from "@/lib/request-errors";
 
 export function DeleteContributionButton({ id }: { id: string }) {
   const router = useRouter();
@@ -12,16 +13,20 @@ export function DeleteContributionButton({ id }: { id: string }) {
   function del() {
     setError(null);
     startTransition(async () => {
-      const res = await fetch("/api/user-scores", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userScoreId: id }),
-      });
-      if (!res.ok) {
-        setError(`HTTP ${res.status}`);
-        return;
+      try {
+        const res = await fetch("/api/user-scores", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userScoreId: id }),
+        });
+        if (!res.ok) {
+          setError(await readFailure(res));
+          return;
+        }
+        router.refresh();
+      } catch {
+        setError(NETWORK_ERROR);
       }
-      router.refresh();
     });
   }
 

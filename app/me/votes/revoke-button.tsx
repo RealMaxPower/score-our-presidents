@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { NETWORK_ERROR, readFailure } from "@/lib/request-errors";
 
 export function RevokeButton({
   targetType,
@@ -18,17 +19,21 @@ export function RevokeButton({
   function revoke() {
     setError(null);
     startTransition(async () => {
-      const res = await fetch("/api/votes", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetType, targetId }),
-      });
-      if (!res.ok) {
-        setError(`HTTP ${res.status}`);
-        return;
+      try {
+        const res = await fetch("/api/votes", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ targetType, targetId }),
+        });
+        if (!res.ok) {
+          setError(await readFailure(res));
+          return;
+        }
+        setRevoked(true);
+        router.refresh();
+      } catch {
+        setError(NETWORK_ERROR);
       }
-      setRevoked(true);
-      router.refresh();
     });
   }
 

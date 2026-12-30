@@ -31,16 +31,22 @@ export function BookmarkButton({
     const prev = bookmarked;
     setBookmarked(next);
     startTransition(async () => {
-      const res = await fetch("/api/bookmarks", {
-        method: next ? "POST" : "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ presidentId }),
-      });
-      if (!res.ok) {
+      try {
+        const res = await fetch("/api/bookmarks", {
+          method: next ? "POST" : "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ presidentId }),
+        });
+        if (!res.ok) {
+          setBookmarked(prev);
+          return;
+        }
+        router.refresh();
+      } catch {
+        // No response: put the star back rather than let the rejection
+        // replace the page with the error screen.
         setBookmarked(prev);
-        return;
       }
-      router.refresh();
     });
   }
 

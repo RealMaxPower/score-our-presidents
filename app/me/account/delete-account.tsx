@@ -3,6 +3,7 @@
 import { signOut as nextAuthSignOut } from "next-auth/react";
 import { useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { NETWORK_ERROR, readFailure } from "@/lib/request-errors";
 
 /**
  * Danger-zone control for irreversible self-service account deletion.
@@ -23,12 +24,19 @@ export function DeleteAccount({ email }: { email: string }) {
   function destroy() {
     setError(null);
     startTransition(async () => {
-      const res = await fetch("/api/account", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-      });
+      let res: Response;
+      try {
+        res = await fetch("/api/account", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+        });
+      } catch {
+        setError(`Your account was not deleted. ${NETWORK_ERROR}`);
+        setOpen(false);
+        return;
+      }
       if (!res.ok) {
-        setError(`Couldn't delete your account (HTTP ${res.status}). Try again.`);
+        setError(`Your account was not deleted. ${await readFailure(res)}`);
         setOpen(false);
         return;
       }

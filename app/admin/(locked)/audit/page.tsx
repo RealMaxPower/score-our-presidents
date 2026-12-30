@@ -38,9 +38,18 @@ export default async function AdminAuditPage({
   const sp = await searchParams;
   const page = Math.max(0, parseInt(sp.page ?? "0", 10) || 0);
 
+  // The table shows the first 8 characters of an id, so the actor filter takes
+  // a prefix (it used to say so and match exactly). Only id characters reach
+  // the prefix match, so the value can never carry a LIKE wildcard; anything
+  // else is matched exactly, and so matches nothing.
+  const actor = (sp.actor ?? "").trim().toLowerCase();
   const where = {
     ...(sp.action ? { action: sp.action } : {}),
-    ...(sp.actor ? { actorId: sp.actor } : {}),
+    ...(actor
+      ? /^[0-9a-f-]{1,36}$/.test(actor)
+        ? { actorId: { startsWith: actor } }
+        : { actorId: actor }
+      : {}),
   };
 
   const [events, total] = await Promise.all([

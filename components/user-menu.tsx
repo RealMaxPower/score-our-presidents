@@ -3,7 +3,7 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { signOut as nextAuthSignOut } from "next-auth/react";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 interface Props {
   email: string;
@@ -14,6 +14,29 @@ export function UserMenu({ email, displayName }: Props) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const initials = (displayName ?? email).slice(0, 2).toUpperCase();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // Close on Escape and on a press anywhere outside. The menu used to close
+  // only when a mouse left it, so keyboard and touch users could not dismiss
+  // it without choosing something.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [open]);
 
   function signOut() {
     startTransition(async () => {
@@ -37,8 +60,9 @@ export function UserMenu({ email, displayName }: Props) {
   }
 
   return (
-    <div className="relative">
+    <div className="relative" ref={rootRef}>
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}

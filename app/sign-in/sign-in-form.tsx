@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { signIn } from "next-auth/react";
+import { NETWORK_ERROR } from "@/lib/request-errors";
 
 interface Props {
   // Provider visibility — gated server-side so we don't render buttons whose
@@ -84,7 +85,13 @@ export function SignInForm({ hasGoogle, hasEmail, hasDev, callbackUrl }: Props) 
     setError(null);
     setInfo(null);
     startTransition(async () => {
-      const result = await signIn("dev-email", { email, redirect: false });
+      let result: Awaited<ReturnType<typeof signIn>>;
+      try {
+        result = await signIn("dev-email", { email, redirect: false });
+      } catch {
+        setError(NETWORK_ERROR);
+        return;
+      }
       if (result?.error) {
         // Generic copy — never leak which provider this is, what tooling
         // creates accounts, or that the failure was a missing UserProfile.
@@ -106,7 +113,20 @@ export function SignInForm({ hasGoogle, hasEmail, hasDev, callbackUrl }: Props) 
     setError(null);
     setInfo(null);
     startTransition(async () => {
-      const result = await signIn("resend", { email, redirect: false });
+      let result: Awaited<ReturnType<typeof signIn>>;
+      try {
+        // redirectTo is where the emailed link lands after it signs the
+        // person in. Without it the link came back to this page, which showed
+        // the form again as if nothing had happened.
+        result = await signIn("resend", {
+          email,
+          redirect: false,
+          redirectTo: callbackUrl,
+        });
+      } catch {
+        setError(NETWORK_ERROR);
+        return;
+      }
       if (result?.error) {
         setError(
           "Couldn't send the magic link. Double-check the email and try again."
@@ -126,7 +146,10 @@ export function SignInForm({ hasGoogle, hasEmail, hasDev, callbackUrl }: Props) 
     setGoogleLeaving(true);
     // No startTransition — we want this state to stick until the browser
     // navigates away. signIn() with redirectTo triggers a top-level nav.
-    void signIn("google", { redirectTo: callbackUrl });
+    signIn("google", { redirectTo: callbackUrl }).catch(() => {
+      setGoogleLeaving(false);
+      setError(NETWORK_ERROR);
+    });
   }
 
   return (

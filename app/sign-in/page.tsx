@@ -1,4 +1,8 @@
+import type { Route } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { currentUser } from "@/lib/auth";
+import { safeCallbackPath } from "@/lib/safe-redirect";
 import { SignInForm } from "./sign-in-form";
 
 export const metadata = {
@@ -45,6 +49,15 @@ export default async function SignInPage({
   const anyProvider = hasGoogle || hasEmail || hasDev;
 
   const sp = await searchParams;
+  // From the query string, so anyone can set it: only a path on this site.
+  const callbackUrl = safeCallbackPath(sp.callbackUrl);
+
+  // Already signed in: nothing to do here. This is also where an emailed
+  // sign-in link lands if it was requested before the form passed a
+  // destination; it used to show the form again as if sign-in had failed.
+  const user = await currentUser();
+  if (user) redirect(callbackUrl as Route);
+
   const errorMessage = sp.error
     ? ERROR_COPY[sp.error] ?? ERROR_COPY.Default
     : null;
@@ -99,7 +112,7 @@ export default async function SignInPage({
             hasGoogle={hasGoogle}
             hasEmail={hasEmail}
             hasDev={hasDev}
-            callbackUrl={sp.callbackUrl ?? "/"}
+            callbackUrl={callbackUrl}
           />
 
           <p className="mt-8 text-[11px] text-stone-500 leading-relaxed">
