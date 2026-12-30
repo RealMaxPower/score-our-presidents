@@ -7,6 +7,7 @@ import {
   type EvidenceItem,
 } from "@/lib/queries";
 import { fmtSigned, formatTerm, partyLabel } from "@/lib/format";
+import { isEraNotApplicable } from "@/lib/rankings-math";
 import { SITE_NAME } from "@/lib/site-config";
 import { EvidenceList } from "@/components/evidence-list";
 import { VoteWidget } from "@/components/vote-widget";
@@ -133,7 +134,9 @@ export default async function PresidentPage(props: {
   const subVotes = votes.sub_criterion;
 
   const totalColor =
-    president.weightedTotalDefault >= 0 ? "text-good-700" : "text-rust-700";
+    (president.weightedTotalDefault ?? 0) >= 0
+      ? "text-good-700"
+      : "text-rust-700";
 
   return (
     <div>
@@ -436,7 +439,7 @@ function ScoreCell({
       </div>
     );
   }
-  if (good === 0 && harm === 0) {
+  if (isEraNotApplicable({ goodScore: good, harmScore: harm })) {
     return (
       <div className="flex items-center gap-3 text-xs font-mono tabular-nums text-stone-400">
         <span className="w-6 text-right">—</span>

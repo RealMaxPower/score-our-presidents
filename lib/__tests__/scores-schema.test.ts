@@ -8,14 +8,9 @@ import { describe, expect, it } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
 import * as yaml from "yaml";
-import { presidentScoreSchema } from "../score-schema";
+import { presidentScoreSchema, subCriterionSchema } from "../score-schema";
+import { PRESIDENT_SLUGS } from "../taxonomy";
 
-const PRESIDENT_SLUGS = [
-  "franklin_d_roosevelt", "harry_s_truman", "dwight_d_eisenhower", "john_f_kennedy",
-  "lyndon_b_johnson", "richard_nixon", "gerald_ford", "jimmy_carter",
-  "ronald_reagan", "george_h_w_bush", "bill_clinton", "george_w_bush",
-  "barack_obama", "donald_trump_t1", "joe_biden", "donald_trump_t2",
-];
 
 function loadRaw(slug: string): unknown {
   const filePath = path.resolve(__dirname, "..", "..", "scores", `${slug}.yaml`);
@@ -67,5 +62,30 @@ describe("scores/*.yaml structural validation", () => {
       }
     }
     expect(collisions).toEqual([]);
+  });
+});
+
+describe("subCriterionSchema scores", () => {
+  const base = { id: "1.1", name: "Growth & employment" };
+
+  it("accepts whole numbers 0–10 and null", () => {
+    for (const value of [0, 5, 10, null]) {
+      expect(
+        subCriterionSchema.safeParse({ ...base, good_score: value, harm_score: value })
+          .success,
+        String(value)
+      ).toBe(true);
+    }
+  });
+
+  it("rejects fractional and out-of-range scores", () => {
+    // The database column is an integer; 7.5 must fail here, not at seed time.
+    for (const value of [7.5, -1, 11]) {
+      expect(
+        subCriterionSchema.safeParse({ ...base, good_score: value, harm_score: 0 })
+          .success,
+        String(value)
+      ).toBe(false);
+    }
   });
 });
