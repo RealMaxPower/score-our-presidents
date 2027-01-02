@@ -37,6 +37,7 @@
     "db:seed": "tsx db/seed.ts",
     "db:reset": "prisma migrate reset --force && pnpm db:seed",
     "db:studio": "prisma studio",
+    "db:check-transactions": "tsx --conditions=react-server db/check-transaction-safety.ts",
     "verify-rankings": "python3 scripts/compute_rankings.py --check",
     "regress": "node scripts/regression/run.mjs"
   },

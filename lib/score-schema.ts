@@ -114,14 +114,31 @@ export const categorySchema = z
   })
   .strict();
 
+/** A calendar date: `YYYY-MM-DD` as the YAML parser returns it, or a Date. */
+const calendarDate = z.union([
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "must be a YYYY-MM-DD date"),
+  z.date(),
+]);
+
 export const presidentScoreSchema = z
   .object({
     president: z.string(),
     display_name: z.string(),
+    // The fields below are written to the `presidents` table by db/seed.ts.
+    // They used to be read with `?? default` and no check at all.
+    term_start: calendarDate,
+    // null or absent while in office.
+    term_end: calendarDate.nullable().optional(),
+    party: z.enum(["D", "R"]),
+    terms_served: z.union([z.number().int(), z.string().min(1)]),
+    calibration_anchor: z.boolean().optional(),
+    anchor_status: z.string().optional(),
+    in_office: z.boolean().optional(),
+    partial_term_note: z.string().optional(),
     categories: z.array(categorySchema),
   })
-  // President metadata + calibration_summary are freeform; don't fail on the
-  // ad-hoc note fields authors add there.
+  // Other president metadata + calibration_summary are freeform; don't fail on
+  // the ad-hoc note fields authors add there.
   .passthrough();
 
 export type EvidenceYaml = z.infer<typeof evidenceSchema>;

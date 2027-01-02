@@ -4,85 +4,38 @@
 // Server-only — a client component importing prisma is always a bug.
 import "server-only";
 
-import { PrismaClient, Prisma } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 import { env } from "./env";
 import { normalizeDatabaseUrl } from "./db-url";
+import { retryModeFor, runWithRetry } from "./db-retry";
 
-// Neon (and serverless Postgres generally) scales idle connections to zero,
-// so the first query after a quiet period can miss the cold-start window and
-// throw a connection error before the DB is actually reachable. These are
-// transient: a retry a few hundred ms later almost always succeeds.
+// Every operation goes through the retry policy in lib/db-retry.ts, so no
+// route can forget to opt in: reads retry on any transient connection error,
+// writes only on errors raised before the statement could have run, and an
+// operation inside a transaction is never retried on its own.
 //
-// Prisma surfaces them as PrismaClientInitializationError ("Can't reach
-// database server") or one of the P100x connection request codes. All of these
-// fail *before* the query reaches the server, so retrying is safe even for
-// writes — the operation never executed.
-//
-// P2024 ("Timed out fetching a new connection from the pool") is included as a
-// backstop: it also fires before the query executes (no connection was ever
-// acquired), and it's transient — a busy connection frees up, or a cold one
-// finishes establishing. lib/db-url.ts and the /president/[slug] query batching
-// are the real fixes; this just absorbs a residual spike instead of 500ing.
-const RETRYABLE_DB_CODES = new Set([
-  "P1001",
-  "P1002",
-  "P1008",
-  "P1017",
-  "P2024",
-]);
-
-function isRetryableDbError(err: unknown): boolean {
-  if (err instanceof Prisma.PrismaClientInitializationError) return true;
-  if (err instanceof Prisma.PrismaClientKnownRequestError) {
-    return RETRYABLE_DB_CODES.has(err.code);
-  }
-  return false;
+// `__internalParams.transaction` is how Prisma (5.x) tells a query extension
+// that the operation belongs to a transaction: `{ kind: "batch" }` for a
+// member of `$transaction([...])`, `{ kind: "itx" }` inside
+// `$transaction(async (tx) => ...)`. It is not in Prisma's public types.
+// `pnpm db:check-transactions` (run in CI against a real Postgres) fails if a
+// Prisma upgrade stops providing it, because a batch then loses atomicity.
+function isInTransaction(params: unknown): boolean {
+  const internal = (params as { __internalParams?: { transaction?: unknown } })
+    .__internalParams;
+  return internal?.transaction != null;
 }
 
-// Neon resume-from-scale-to-zero usually completes in 1-5s, but a fully cold
-// branch can take longer, so the retry budget must cover the worst case while
-// staying under Vercel's ~10s SSR function timeout. 6 attempts with a 250ms
-// base and exponential back-off capped at 2s span up to ~5.75s before the final
-// attempt — enough headroom for a slow resume, with margin left for the query.
-const RETRY_ATTEMPTS = 6;
-const RETRY_BASE_DELAY_MS = 250;
-const RETRY_MAX_DELAY_MS = 2000;
-
-// A cold page render fires several queries concurrently (generateMetadata, plus
-// the page's own Promise.all waves). With a deterministic back-off they would
-// all retry in lockstep and hammer the resuming compute at the same instants;
-// "equal jitter" (half fixed, half random) staggers them so retries arrive
-// spread out as the branch comes back online.
-function backoffDelay(attempt: number): number {
-  const exp = Math.min(RETRY_BASE_DELAY_MS * 2 ** attempt, RETRY_MAX_DELAY_MS);
-  return exp / 2 + Math.random() * (exp / 2);
-}
-
-async function runWithRetry<T>(op: () => Promise<T>): Promise<T> {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt++) {
-    try {
-      return await op();
-    } catch (err) {
-      lastErr = err;
-      if (attempt === RETRY_ATTEMPTS - 1 || !isRetryableDbError(err)) throw err;
-      await new Promise((resolve) => setTimeout(resolve, backoffDelay(attempt)));
-    }
-  }
-  throw lastErr;
-}
-
-// Build the client once, then extend it so EVERY operation (model queries and
-// raw) transparently retries transient connection failures. This replaces the
-// old per-call-site withDbRetry wrapping — no route can forget to opt in.
 function createPrismaClient() {
   return new PrismaClient({
     log: env.NODE_ENV === "development" ? ["query", "error"] : ["error"],
     datasources: { db: { url: normalizeDatabaseUrl(env.DATABASE_URL) } },
   }).$extends({
     query: {
-      $allOperations({ args, query }) {
-        return runWithRetry(() => query(args));
+      $allOperations(params) {
+        const { operation, args, query } = params;
+        const mode = retryModeFor(operation, isInTransaction(params));
+        return runWithRetry(() => query(args), mode);
       },
     },
   });
@@ -96,3 +49,23 @@ export const prisma: ExtendedPrismaClient =
   globalForPrisma.prisma ?? createPrismaClient();
 
 if (env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+
+/** The client a `$transaction(async (tx) => ...)` callback receives. */
+export type TransactionClient = Parameters<
+  Parameters<ExtendedPrismaClient["$transaction"]>[0]
+>[0];
+
+/**
+ * Run `fn` in one database transaction: every statement commits, or none
+ * does. Use this for any write of more than one statement.
+ *
+ * If the database cannot be reached (a cold start), the whole transaction is
+ * tried again from the top. That is safe because nothing was committed, but
+ * it means `fn` can run more than once: keep it to database calls on `tx`,
+ * with no emails, audit entries or other side effects inside.
+ */
+export function runInTransaction<T>(
+  fn: (tx: TransactionClient) => Promise<T>
+): Promise<T> {
+  return runWithRetry(() => prisma.$transaction(fn), "before-execution");
+}
