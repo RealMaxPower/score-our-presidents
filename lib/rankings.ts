@@ -9,8 +9,10 @@ import {
   type LensSlug,
 } from "./lens-presets";
 import {
+  compareTotalsDesc,
   computeCategoryNets,
   computeWeightedTotal,
+  subCriterionNet,
   type CategoryNets,
 } from "./rankings-math";
 
@@ -63,7 +65,10 @@ export interface PresidentRanking {
   party: string;
   termStart: Date;
   termEnd: Date | null;
-  weightedTotal: number;
+  // null when the weight vector puts no weight on any category this
+  // president is scored in (only possible with personal weights). Such rows
+  // sort last and show "—".
+  weightedTotal: number | null;
   catTenDropped: boolean;
   // 0–10 average across scorable sub-criteria — drives bar segment widths
   meanGood: number;
@@ -129,7 +134,7 @@ function rankPresidentsForLens(
     let n = 0;
     for (const s of p.expertScores) {
       if (s.goodScore === null || s.harmScore === null) continue;
-      if (s.goodScore === 0 && s.harmScore === 0) continue;
+      if (subCriterionNet(s) === null) continue; // era-N/A
       const catNum = s.subCriterion.category.number;
       if (!perCat[catNum]) perCat[catNum] = { good: [], harm: [] };
       perCat[catNum].good.push(s.goodScore);
@@ -205,7 +210,7 @@ function rankPresidentsForLens(
     };
   });
 
-  rankings.sort((a, b) => b.weightedTotal - a.weightedTotal);
+  rankings.sort((a, b) => compareTotalsDesc(a.weightedTotal, b.weightedTotal));
   return rankings;
 }
 

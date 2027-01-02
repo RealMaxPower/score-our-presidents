@@ -9,7 +9,7 @@ import type { PresidentNets } from "@/lib/rankings";
 // lib/rankings imports lib/prisma (which imports lib/env), and bundling
 // any of that into a client component crashes at runtime in the browser
 // because server-only env vars (DATABASE_URL) are missing.
-import { computeWeightedTotal } from "@/lib/rankings-math";
+import { compareTotalsDesc, computeWeightedTotal } from "@/lib/rankings-math";
 import type { CategoryWeights } from "@/lib/lens-presets";
 import { NETWORK_ERROR, readFailure } from "@/lib/request-errors";
 import { SLIDER_MAX, SLIDER_STEP } from "@/lib/weight-sliders";
@@ -126,7 +126,7 @@ export function WeightsEditor({
         ...p,
         weightedTotal: computeWeightedTotal(p.categoryNets, weights),
       }))
-      .sort((a, b) => b.weightedTotal - a.weightedTotal);
+      .sort((a, b) => compareTotalsDesc(a.weightedTotal, b.weightedTotal));
   }, [normalized, presidents]);
 
   function setCategory(num: number, value: number) {
@@ -312,14 +312,21 @@ export function WeightsEditor({
         </div>
         <ol className="divide-y divide-stone-300/60 border-y border-stone-300/60">
           {rankings.map((p, i) => {
-            const positive = p.weightedTotal >= 0;
+            // null: no weight on any category this president is scored in
+            // (e.g. everything on Cat 10, which two presidents lack).
+            const unranked = p.weightedTotal === null;
+            const totalColor = unranked
+              ? "text-stone-400"
+              : p.weightedTotal! >= 0
+                ? "text-good-700"
+                : "text-rust-700";
             return (
               <li
                 key={p.presidentId}
                 className="flex items-baseline gap-3 py-3"
               >
                 <span className="font-display italic text-stone-400 text-base tabular-nums w-7 text-right">
-                  {String(i + 1).padStart(2, "0")}
+                  {unranked ? "—" : String(i + 1).padStart(2, "0")}
                 </span>
                 <div className="flex-1 min-w-0">
                   <div className="font-display font-bold text-base tracking-tight truncate">
@@ -328,15 +335,22 @@ export function WeightsEditor({
                   <div className="text-[10px] uppercase tracking-[0.16em] text-stone-500">
                     {formatTerm(p.termStart, p.termEnd)}
                     {p.catTenDropped && " · Cat 10 dropped"}
+                    {unranked && " · no weighted category scored"}
                   </div>
                 </div>
                 <span
-                  className={`font-display font-bold tabular-nums text-lg shrink-0 ${
-                    positive ? "text-good-700" : "text-rust-700"
-                  }`}
+                  className={`font-display font-bold tabular-nums text-lg shrink-0 ${totalColor}`}
                 >
-                  {positive ? "+" : ""}
-                  {p.weightedTotal.toFixed(2)}
+                  {/* Sign and digits stay separate text nodes, as before, so existing
+                      totals render pixel-for-pixel the same. */}
+                  {p.weightedTotal === null ? (
+                    "—"
+                  ) : (
+                    <>
+                      {p.weightedTotal >= 0 ? "+" : ""}
+                      {p.weightedTotal.toFixed(2)}
+                    </>
+                  )}
                 </span>
               </li>
             );

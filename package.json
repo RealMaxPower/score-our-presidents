@@ -37,7 +37,8 @@
     "db:seed": "tsx db/seed.ts",
     "db:reset": "prisma migrate reset --force && pnpm db:seed",
     "db:studio": "prisma studio",
-    "verify-rankings": "python3 scripts/compute_rankings.py",
+    "db:check-transactions": "tsx --conditions=react-server db/check-transaction-safety.ts",
+    "verify-rankings": "python3 scripts/compute_rankings.py --check",
     "regress": "node scripts/regression/run.mjs"
   },
   "prisma": {
@@ -92,7 +93,7 @@
       "js-yaml": ">=4.3.2 <5",
       "minimatch@3>brace-expansion": ">=1.1.21 <2",
       "minimatch@>=7 <11.0.1": ">=11.0.1 <12",
-      "glob@>=9 <14.0.2": ">=14.0.2 <15",
+      "glob@>=9 <15.0.14": ">=15.0.14 <16",
       "@babel/core": ">=7.29.6 <8",
       "sharp": ">=0.35.5 <0.36",
       "browserslist": ">=4.28.7 <5",

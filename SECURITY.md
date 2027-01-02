@@ -62,22 +62,22 @@ So you can scope your work, here's what's already in place. Reports that simply 
 
 ### Authentication & sessions
 
-- NextAuth.js v5, JWT sessions signed with `NEXTAUTH_SECRET`
+- NextAuth.js v5, JWT sessions signed with `AUTH_SECRET` (or its older name `NEXTAUTH_SECRET`)
 - Three providers, gated by env: Credentials (dev only), Google OAuth, Resend magic-link
-- Dev cookie auth (`psf_session`) is gated by `AUTH_DISABLE_DEV_COOKIE`; both that and `AUTH_DISABLE_DEV_CREDENTIALS` are **required** to be `"1"` in production. `lib/env.ts` refuses to boot a production server otherwise.
-- `lib/auth.ts` throws on import in `NEXT_PHASE=phase-production-server` as a final safety net
-- `NEXTAUTH_SECRET` is validated at production start: must be ≥32 chars and not match any known `dev-secret-*` placeholder
+- Dev cookie auth (`psf_session`, an unsigned email address) is ignored whenever `NODE_ENV` is `production`, and also whenever `AUTH_DISABLE_DEV_COOKIE=1`. The dev Credentials provider is gated the same way. Both `AUTH_DISABLE_DEV_COOKIE` and `AUTH_DISABLE_DEV_CREDENTIALS` are still **required** to be `"1"` in production, as an explicit switch that does not depend on `NODE_ENV`.
+- Production configuration is checked by `lib/env-guard.ts`, called from `instrumentation.ts` before the server takes traffic and again when `lib/env.ts` loads. It applies to every production server process and to Vercel production builds, so a misconfigured deploy fails before it replaces the live one. On Vercel preview deployments it logs a warning instead of stopping; the code paths it protects fail closed there regardless.
+- The session secret is validated by that check: must be ≥32 chars and not match any known `dev-secret-*` placeholder
 - `lib/env.ts`, `lib/prisma.ts`, and `lib/auth.ts` carry `import "server-only"` markers — any client component that transitively pulls server config now fails at *compile* time instead of crashing in users' browsers
 
 ### Admin second factor (`ADMIN_TOKEN`)
 
 *Operator guide for actually using `/admin/*` lives in [`docs/admin.md`](docs/admin.md). This section is the security posture.*
 
-- `/admin/*` requires both layers: a valid NextAuth session with `isAdmin === true` AND a `psf_admin_unlock` cookie carrying the `ADMIN_TOKEN` shared secret
-- The token is `≥32` chars, generated via `openssl rand -base64 32`; required in production (`lib/env.ts` refuses boot otherwise)
+- `/admin/*` requires both layers: a valid NextAuth session with `isAdmin === true` AND a `psf_admin_unlock` cookie proving that admin entered the `ADMIN_TOKEN` shared secret
+- The token is `≥32` chars, generated via `openssl rand -base64 32`; required in production (the startup check refuses to start otherwise). If it is unset in production anyway, the admin area is locked for everyone, not open
 - Admins exchange the token via the `/admin/unlock` POST form once per browser, rate-limited per IP (same `enforce()` as sign-in)
-- Cookie is `httpOnly`, `SameSite=Strict`, `Secure` in prod, scoped `path="/"`, short-lived (`maxAge` set shorter than the session cookie). Token compared with `crypto.timingSafeEqual` in constant time
-- `/admin/lock` clears the cookie without touching the NextAuth session — admin manually re-locks; `Lock` link present in admin nav
+- Cookie is `httpOnly`, `SameSite=Strict`, `Secure` in prod, scoped `path="/"`. Its value is not the token: it is `v1.<expiry>.<userId>.<HMAC-SHA256 keyed with ADMIN_TOKEN>` (`lib/admin-unlock-token.ts`), so it is bound to one account, expires 8 hours after unlocking (checked on the server on every request), and every outstanding cookie dies when `ADMIN_TOKEN` is rotated. Submitted tokens and MACs are compared in constant time over SHA-256 digests (`lib/constant-time.ts`)
+- `/admin/lock` clears the cookie without touching the NextAuth session — admin manually re-locks; `Lock` link present in admin nav. Signing out clears it too. The cookie is stateless: a copy taken before locking stays valid until its expiry for someone who also holds that admin's session, and rotating `ADMIN_TOKEN` is the way to revoke it early
 - Threat-model uplift: a stolen NextAuth session cookie cannot reach `/admin` without also holding the unlock cookie (separate `httpOnly` cookie, never exposed to JS, expires sooner than the session)
 
 ### Authorization
@@ -98,7 +98,8 @@ So you can scope your work, here's what's already in place. Reports that simply 
 
 - Per-user limits on `/api/votes` and `/api/user-scores`
 - Per-IP limits on `/api/auth/sign-in`, `/api/auth/[...nextauth]`, and `/api/admin/unlock` — mitigates account enumeration, credential brute force, magic-link spam, and admin-token brute force
-- Upstash Redis sliding-window when `UPSTASH_REDIS_REST_URL`/`TOKEN` are set; in-process fallback in dev only. Upstash is **required** in production (`lib/env.ts` refuses boot otherwise) — on serverless, the in-process fallback per-instance defeats rate limiting
+- Upstash Redis sliding-window when `UPSTASH_REDIS_REST_URL`/`TOKEN` (or the `KV_REST_API_URL`/`TOKEN` pair Vercel's integration injects) are set; in-process fallback otherwise. Upstash is **required** in production (the startup check refuses to start otherwise) — on serverless, the in-process fallback per-instance defeats rate limiting. A single long-lived server can opt out with `RATE_LIMIT_IN_MEMORY_OK=1`
+- If Upstash is configured but errors or does not answer within 2 seconds, the limiter falls back to the in-process limiter for that call and logs it; `/api/admin/unlock` refuses the attempt instead (429), because an unlimited window on a guessable secret is the worse outcome
 
 ### Forensics
 
@@ -118,7 +119,8 @@ So you can scope your work, here's what's already in place. Reports that simply 
 ### Infrastructure
 
 - Local Postgres bound to `127.0.0.1` only (`docker-compose.yml`) — default credentials never exposed to LAN
-- Production env validation refuses to boot without real secrets and the dev-disable flags
+- Production env validation refuses to start without real secrets, the dev-disable flags, `ADMIN_TOKEN`, Redis credentials and `CRON_SECRET`
+- `/api/cron/kv-heartbeat` requires `Authorization: Bearer $CRON_SECRET`; in production it rejects every call while `CRON_SECRET` is unset
 - `pnpm audit --audit-level=high` clean as of last release
 
 ## Known limitations

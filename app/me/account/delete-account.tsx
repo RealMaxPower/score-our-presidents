@@ -35,6 +35,13 @@ export function DeleteAccount({ email }: { email: string }) {
         setOpen(false);
         return;
       }
+      if (res.status === 409) {
+        setError(
+          "You are the only admin. Make another account an admin first, then delete this one."
+        );
+        setOpen(false);
+        return;
+      }
       if (!res.ok) {
         setError(`Your account was not deleted. ${await readFailure(res)}`);
         setOpen(false);

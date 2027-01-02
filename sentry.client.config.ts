@@ -10,8 +10,7 @@
 // from the visitor's browser directly.
 
 import * as Sentry from "@sentry/nextjs";
-
-const stripQuery = (url: string) => url.split(/[?#]/)[0];
+import { sentryPrivacyOptions } from "./lib/sentry-scrub";
 
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 if (dsn) {
@@ -28,32 +27,15 @@ if (dsn) {
     // `media-src`) and ongoing cost. Enable per-page later if needed.
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 0,
-    sendDefaultPii: false,
+    // No PII; strips cookies, headers other than the browser string, query
+    // strings and console breadcrumbs. Shared with the server and edge
+    // configs: see lib/sentry-scrub.ts.
+    ...sentryPrivacyOptions,
     // Send nothing unless an error happens: drop release-health sessions
     // (an envelope on every page load) and the locale/timezone context.
     integrations: (defaults) =>
       defaults.filter(
         (i) => i.name !== "BrowserSession" && i.name !== "CultureContext"
       ),
-    beforeSend(event) {
-      if (event.request) {
-        if (event.request.url) event.request.url = stripQuery(event.request.url);
-        delete event.request.query_string;
-        delete event.request.cookies;
-        // Keep only the browser string; Referer can carry a full URL.
-        const ua = event.request.headers?.["User-Agent"];
-        event.request.headers = ua ? { "User-Agent": ua } : undefined;
-      }
-      return event;
-    },
-    beforeBreadcrumb(crumb) {
-      // Console output can contain anything; don't ship it.
-      if (crumb.category === "console") return null;
-      for (const key of ["url", "from", "to"]) {
-        const value = crumb.data?.[key];
-        if (typeof value === "string") crumb.data![key] = stripQuery(value);
-      }
-      return crumb;
-    },
   });
 }

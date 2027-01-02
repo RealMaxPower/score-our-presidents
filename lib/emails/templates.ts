@@ -99,3 +99,52 @@ export function accountDeletedEmail(params: {
     text,
   };
 }
+
+/**
+ * Sent when an admin suspends an account (soft-delete). Suspension removes
+ * nothing, so this must not reuse accountDeletedEmail, which tells the owner
+ * their data has been removed.
+ */
+export function accountSuspendedEmail(params: {
+  displayName?: string | null;
+}): RenderedEmail {
+  const greeting = params.displayName
+    ? `Hi ${escapeHtml(params.displayName)},`
+    : "Hi,";
+
+  const html = renderHtml(`
+    <h1 style="margin:0 0 16px 0;font-size:22px;font-weight:700;color:${OG_COLORS.charcoal900};">
+      Your account has been suspended
+    </h1>
+    <p style="margin:0 0 12px 0;">${greeting}</p>
+    <p style="margin:0 0 12px 0;">
+      An administrator has suspended your ${escapeHtml(SITE_NAME)} account. You
+      can no longer sign in, and your scores and votes are not counted in
+      community totals while the account is suspended.
+    </p>
+    <p style="margin:0 0 12px 0;">
+      Your data has not been deleted.
+    </p>
+    <p style="margin:24px 0 0 0;font-size:14px;color:${OG_COLORS.stone500};">
+      If you believe this was a mistake, or you would like your account and
+      data deleted, reply to this email.
+    </p>
+  `);
+
+  const text = renderText(
+    `Your account has been suspended\n\n` +
+      `${params.displayName ? `Hi ${params.displayName},` : "Hi,"}\n\n` +
+      `An administrator has suspended your ${SITE_NAME} account. You can no ` +
+      `longer sign in, and your scores and votes are not counted in community ` +
+      `totals while the account is suspended.\n\n` +
+      `Your data has not been deleted.\n\n` +
+      `If you believe this was a mistake, or you would like your account and ` +
+      `data deleted, reply to this email.`
+  );
+
+  return {
+    subject: `Your account on ${SITE_NAME} has been suspended`,
+    html,
+    text,
+  };
+}

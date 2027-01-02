@@ -16,7 +16,7 @@ export async function GET(_req: Request, props: { params: Promise<{ slug: string
 
   const fonts = await loadPlayfair();
   const total = president.weightedTotalDefault;
-  const totalColor = total >= 0 ? OG_COLORS.good700 : OG_COLORS.rust700;
+  const totalColor = (total ?? 0) >= 0 ? OG_COLORS.good700 : OG_COLORS.rust700;
 
   const topCategories = president.categories
     .filter((c) => c.net !== null)

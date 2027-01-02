@@ -1,5 +1,5 @@
 // POST /api/user-weights   body: { weights: { "1": number, "2": number, ..., "13": number } }
-//   - Accepts a partial or full vector keyed by category number
+//   - Requires all 13 categories (a category the user does not care about is 0)
 //   - Server normalizes the values to sum to 100
 //   - Replaces all 13 UserWeight rows for this user in a single transaction
 // DELETE /api/user-weights — clear saved weights (user reverts to default lens)
@@ -8,14 +8,22 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { prisma, runInTransaction } from "@/lib/prisma";
 import { currentUser } from "@/lib/auth";
 import { requireJsonContentType } from "@/lib/http";
+
+const CATEGORY_COUNT = 13;
 
 const weightsSchema = z.object({
   // Keys are category numbers "1".."13"; values are non-negative numbers.
   weights: z
     .record(z.string().regex(/^([1-9]|1[0-3])$/), z.number().min(0).max(100))
+    // All 13, so every saved vector describes the same thing. A partial one
+    // ({"3": 1}) used to be stored as one category at 100, which made each
+    // category's community median describe a different set of people.
+    .refine((w) => Object.keys(w).length === CATEGORY_COUNT, {
+      message: `A weight is required for each of the ${CATEGORY_COUNT} categories`,
+    })
     .refine((w) => Object.values(w).some((v) => v > 0), {
       message: "At least one category weight must be > 0",
     }),
@@ -71,10 +79,12 @@ export async function POST(request: Request) {
     })
     .filter((r): r is NonNullable<typeof r> => r !== null);
 
-  await prisma.$transaction([
-    prisma.userWeight.deleteMany({ where: { userId: user.id } }),
-    prisma.userWeight.createMany({ data: rows }),
-  ]);
+  // Replace the whole vector atomically: the old rows go and the new ones
+  // arrive together, or nothing changes.
+  await runInTransaction(async (tx) => {
+    await tx.userWeight.deleteMany({ where: { userId: user.id } });
+    await tx.userWeight.createMany({ data: rows });
+  });
 
   return NextResponse.json({ saved: rows.length });
 }

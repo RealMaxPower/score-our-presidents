@@ -176,7 +176,14 @@ function RankingRow({
   bookmarked: boolean;
   authed: boolean;
 }) {
-  const positive = p.weightedTotal >= 0;
+  // No total (null): the lens puts no weight on anything this president is
+  // scored in. Such rows are sorted last and are not given a rank.
+  const unranked = p.weightedTotal === null;
+  const totalColor = unranked
+    ? "text-stone-400"
+    : p.weightedTotal! >= 0
+      ? "text-good-700"
+      : "text-rust-700";
   return (
     <div className="relative group">
       <Link
@@ -185,7 +192,7 @@ function RankingRow({
       >
         <article className="grid grid-cols-12 gap-x-4 sm:gap-x-6 gap-y-3 items-center py-10 sm:py-12 px-2 sm:px-4 -mx-2 sm:-mx-4">
           <div className="col-span-2 sm:col-span-1 font-display italic text-stone-400 group-hover:text-rust-700/60 text-3xl sm:text-4xl tabular-nums transition-colors">
-            {String(rank).padStart(2, "0")}
+            {unranked ? "—" : String(rank).padStart(2, "0")}
           </div>
           <div className="col-span-10 sm:col-span-3 min-w-0">
             <h3 className="font-display font-bold text-2xl sm:text-[28px] leading-tight tracking-tight group-hover:text-rust-700 transition-colors">
@@ -194,6 +201,7 @@ function RankingRow({
             <div className="text-[11px] uppercase tracking-[0.18em] text-stone-500 mt-1">
               {formatTerm(p.termStart, p.termEnd)}
               {p.catTenDropped && " · Cat 10 dropped"}
+              {unranked && " · no weighted category scored"}
             </div>
             <div className="text-[10px] uppercase tracking-[0.18em] text-stone-400 group-hover:text-rust-700 mt-1.5 sm:hidden transition-colors">
               View scorecard →
@@ -209,12 +217,18 @@ function RankingRow({
           </div>
           <div className="col-span-12 sm:col-span-2 flex items-center justify-end gap-2 sm:gap-3">
             <div
-              className={`font-display font-bold text-3xl sm:text-4xl tabular-nums ${
-                positive ? "text-good-700" : "text-rust-700"
-              }`}
+              className={`font-display font-bold text-3xl sm:text-4xl tabular-nums ${totalColor}`}
             >
-              {positive ? "+" : ""}
-              {p.weightedTotal.toFixed(2)}
+              {/* Sign and digits stay separate text nodes, as before, so existing
+                  totals render pixel-for-pixel the same. */}
+              {p.weightedTotal === null ? (
+                "—"
+              ) : (
+                <>
+                  {p.weightedTotal >= 0 ? "+" : ""}
+                  {p.weightedTotal.toFixed(2)}
+                </>
+              )}
             </div>
             <span
               aria-hidden

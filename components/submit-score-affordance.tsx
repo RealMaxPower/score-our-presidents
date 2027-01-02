@@ -61,6 +61,7 @@ export async function SubmitScoreAffordance({
           sourceUrl: e.sourceUrl ?? "",
           claim: e.claim,
           direction: e.direction as "good" | "harm",
+          sourceType: e.sourceType,
         })),
       }
     : null;
