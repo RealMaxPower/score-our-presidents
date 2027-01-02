@@ -11,6 +11,8 @@ import type { PresidentNets } from "@/lib/rankings";
 // because server-only env vars (DATABASE_URL) are missing.
 import { compareTotalsDesc, computeWeightedTotal } from "@/lib/rankings-math";
 import type { CategoryWeights } from "@/lib/lens-presets";
+import { NETWORK_ERROR, readFailure } from "@/lib/request-errors";
+import { SLIDER_MAX, SLIDER_STEP } from "@/lib/weight-sliders";
 
 interface CategoryRow {
   id: string;
@@ -146,20 +148,24 @@ export function WeightsEditor({
           Object.entries(raw).map(([k, v]) => [k, Number(v)])
         ),
       };
-      const res = await fetch("/api/user-weights", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data?.message ?? data?.error ?? `HTTP ${res.status}`);
-        return;
+      try {
+        const res = await fetch("/api/user-weights", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+          setError(await readFailure(res));
+          return;
+        }
+        setHasSaved(true);
+        setBaseline({ ...raw });
+        setSavedFlash("Saved · Yours lens unlocked on the home page.");
+        router.refresh();
+      } catch {
+        // No response: keep the sliders as they are and say so.
+        setError(`Not saved. ${NETWORK_ERROR}`);
       }
-      setHasSaved(true);
-      setBaseline({ ...raw });
-      setSavedFlash("Saved · Yours lens unlocked on the home page.");
-      router.refresh();
     });
   }
 
@@ -167,18 +173,22 @@ export function WeightsEditor({
     setError(null);
     setSavedFlash(null);
     startTransition(async () => {
-      const res = await fetch("/api/user-weights", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-      });
-      if (!res.ok) {
-        setError(`HTTP ${res.status}`);
-        return;
+      try {
+        const res = await fetch("/api/user-weights", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+        });
+        if (!res.ok) {
+          setError(await readFailure(res));
+          return;
+        }
+        setHasSaved(false);
+        setBaseline({ ...raw });
+        setSavedFlash("Cleared · home page returns to default lens.");
+        router.refresh();
+      } catch {
+        setError(`Not cleared. ${NETWORK_ERROR}`);
       }
-      setHasSaved(false);
-      setBaseline({ ...raw });
-      setSavedFlash("Cleared · home page returns to default lens.");
-      router.refresh();
     });
   }
 
@@ -225,8 +235,10 @@ export function WeightsEditor({
                 <input
                   type="range"
                   min={0}
-                  max={25}
-                  step={0.5}
+                  max={SLIDER_MAX}
+                  step={SLIDER_STEP}
+                  aria-label={`Weight for category ${c.number}, ${c.name}`}
+                  aria-valuetext={`${normValue.toFixed(1)} percent of the total`}
                   value={rawValue}
                   onChange={(e) =>
                     setCategory(c.number, parseFloat(e.target.value))
@@ -236,7 +248,7 @@ export function WeightsEditor({
                 <div className="flex justify-between text-[10px] uppercase tracking-[0.14em] text-stone-400 mt-0.5">
                   <span>0</span>
                   <span>raw: {rawValue.toFixed(1)} · default {c.defaultWeight}</span>
-                  <span>25</span>
+                  <span>{SLIDER_MAX}</span>
                 </div>
               </li>
             );

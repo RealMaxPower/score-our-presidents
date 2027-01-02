@@ -1,11 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  getSubCriterionByNumber,
-  getSubCriterionNumbers,
-  type PresidentScoreOnSub,
-} from "@/lib/queries";
+import { getSubCriterionByNumber, type PresidentScoreOnSub } from "@/lib/queries";
 import { formatTerm, partyLabel } from "@/lib/format";
 import { isEraNotApplicable } from "@/lib/rankings-math";
 import { SITE_NAME } from "@/lib/site-config";
@@ -25,21 +21,13 @@ import {
   type CommunityScore,
 } from "@/lib/community-scores";
 
-export async function generateStaticParams() {
-  // Guard the DB call so a first-deploy state (migrations not yet applied,
-  // empty database schema) doesn't crash the build. Empty array means
-  // "no pre-rendered routes" — pages render dynamically on first request.
-  try {
-    const numbers = await getSubCriterionNumbers();
-    return numbers.map((number) => ({ number }));
-  } catch (e) {
-    console.warn(
-      "[sub-criterion/[number]] generateStaticParams: DB unavailable, deferring to runtime.",
-      e instanceof Error ? e.message : e
-    );
-    return [];
-  }
-}
+// No generateStaticParams here, on purpose. This page reads the session
+// (currentUser() here and in the root layout), so it is rendered per request
+// and can never be served from a build-time copy. Listing params anyway made
+// the route "static on first visit", and when the list came back empty at
+// build time (first deploy, empty table, a database blip that the old
+// try/catch turned into []), every first visit then failed at runtime with
+// "Page changed from static to dynamic". A dynamic page needs no list.
 
 export async function generateMetadata(
   props: {

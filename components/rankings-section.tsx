@@ -52,8 +52,10 @@ export function RankingsSection({
   const bookmarkedSet = new Set(bookmarkedIds);
 
   const lensParam = searchParams.get("lens");
+  // Own keys only: `"constructor" in rankings` is true, and rendering
+  // rankings.constructor as a list crashed the page for /?lens=constructor.
   const activeLens: string =
-    lensParam && lensParam in rankings ? lensParam : "default";
+    lensParam && Object.hasOwn(rankings, lensParam) ? lensParam : "default";
   const selected = rankings[activeLens];
   const activeLensMeta = lenses.find((l) => l.slug === activeLens);
 
@@ -186,7 +188,6 @@ function RankingRow({
     <div className="relative group">
       <Link
         href={`/president/${p.slug}` as `/president/${string}`}
-        aria-label={`View ${p.displayName}'s full scorecard`}
         className="block transition-colors hover:bg-cream-100 focus-visible:bg-cream-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-rust-700/40 focus-visible:ring-inset"
       >
         <article className="grid grid-cols-12 gap-x-4 sm:gap-x-6 gap-y-3 items-center py-10 sm:py-12 px-2 sm:px-4 -mx-2 sm:-mx-4">

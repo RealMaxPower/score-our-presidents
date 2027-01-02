@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { NETWORK_ERROR, readFailure } from "@/lib/request-errors";
 
 type Direction = "agree" | "disagree";
 type TargetType = "sub_criterion" | "category" | "president";
@@ -79,12 +80,16 @@ export function VoteWidget({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          setState(revert);
+          setError(await readFailure(res));
+          return;
+        }
         const data = (await res.json()) as { counts: VoteState };
         setState(data.counts);
-      } catch (e) {
+      } catch {
         setState(revert);
-        setError(e instanceof Error ? e.message : "Vote failed");
+        setError(NETWORK_ERROR);
       }
     });
   }

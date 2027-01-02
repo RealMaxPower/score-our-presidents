@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { SOURCE_TYPES, type SourceType } from "@/lib/user-scores";
+import { NETWORK_ERROR, readFailure } from "@/lib/request-errors";
 
 interface ExistingScore {
   goodScore: number;
@@ -57,24 +58,30 @@ export function UserScoreForm({
     setError(null);
     setSuccess(null);
     startTransition(async () => {
-      const res = await fetch("/api/user-scores", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          presidentId,
-          subCriterionId,
-          goodScore: good,
-          harmScore: harm,
-          notes,
-          evidence: [
-            { sourceUrl, claim, direction, sourceType, tier: 2 },
-          ],
-        }),
-      });
+      let res: Response;
+      try {
+        res = await fetch("/api/user-scores", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            presidentId,
+            subCriterionId,
+            goodScore: good,
+            harmScore: harm,
+            notes,
+            evidence: [
+              { sourceUrl, claim, direction, sourceType, tier: 2 },
+            ],
+          }),
+        });
+      } catch {
+        // No response. The form stays as typed; without this the rejection
+        // replaced the page with the error screen and the text was lost.
+        setError(NETWORK_ERROR);
+        return;
+      }
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        const reasons = (data?.reasons ?? []).join(" ");
-        setError(reasons || data?.error || `HTTP ${res.status}`);
+        setError(await readFailure(res));
         return;
       }
       setSuccess(

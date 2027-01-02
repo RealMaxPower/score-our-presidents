@@ -7,15 +7,19 @@
 // Server-component errors are still auto-reported to Sentry via the
 // `onRequestError` hook in instrumentation.ts, so this boundary does NOT
 // silence error tracking — it only changes what the user sees.
+//
+// "Try again" calls retry(), which asks the server for the segment again.
+// reset() only re-rendered what the browser already had, so after a failed
+// server render it showed the same error again.
 
 import { useEffect } from "react";
 
 export default function Error({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   useEffect(() => {
     // Surface in the browser console for local debugging; production reporting
@@ -39,7 +43,7 @@ export default function Error({
       <div className="mt-10 flex items-center justify-center gap-4">
         <button
           type="button"
-          onClick={() => reset()}
+          onClick={() => retry()}
           className="inline-flex items-center gap-2 rounded-full bg-rust-700 px-6 py-2.5 text-sm font-medium text-white hover:bg-rust-800 transition-colors"
         >
           Try again

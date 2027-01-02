@@ -26,7 +26,7 @@ export async function generateMetadata(
 ): Promise<Metadata> {
   const searchParams = await props.searchParams;
   const lensParam = searchParams.lens;
-  const isValid = lensParam && lensParam in LENS_WEIGHTS;
+  const isValid = lensParam && Object.hasOwn(LENS_WEIGHTS, lensParam);
   if (!isValid || lensParam === "default") {
     const description =
       "16 modern US presidents scored on 56 sub-criteria across 13 categories. The default ranking blends C-SPAN, APSA, Siena, and Brookings/UVA methodologies; eight additional lens presets re-weight the same evidence.";
@@ -95,7 +95,7 @@ export default async function HomePage() {
   // Validate every lens we ship in the chips has a precomputed ranking entry.
   // (fail-fast for the rare case of a DB lens that's not in LENS_WEIGHTS.)
   const lensOptions: LensOption[] = lenses
-    .filter((l) => l.slug in LENS_WEIGHTS)
+    .filter((l) => Object.hasOwn(LENS_WEIGHTS, l.slug))
     .map((l) => ({
       slug: l.slug,
       displayName: l.slug === "default" ? "Default" : l.displayName,

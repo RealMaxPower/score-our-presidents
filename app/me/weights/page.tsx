@@ -6,6 +6,7 @@ import {
   getPresidentCategoryNets,
   LENS_WEIGHTS,
 } from "@/lib/rankings";
+import { fitToSliders } from "@/lib/weight-sliders";
 import { WeightsEditor } from "./weights-editor";
 
 export const metadata = {
@@ -69,7 +70,9 @@ export default async function MyWeightsPage() {
           name: c.name,
           defaultWeight: Number(c.defaultWeight),
         }))}
-        initialWeights={initialWeights}
+        // Saved weights are percentages of 100, so one can exceed what a
+        // slider can show; scaled to fit, the proportions stay the same.
+        initialWeights={fitToSliders(initialWeights)}
         hasSavedWeights={savedWeights.length > 0}
         presidents={presidentNets}
       />

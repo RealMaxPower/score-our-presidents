@@ -35,6 +35,8 @@ export function ConfirmDialog({
   onCancel,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
 
   // Sync the React `open` prop with the imperative <dialog> API. Using
   // showModal() (not the `open` attribute) gives us the focus trap +
@@ -43,9 +45,15 @@ export function ConfirmDialog({
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      d.showModal();
+      // ENTER activates whatever has focus. For a destructive action that is
+      // Cancel, so a stray keypress cannot delete or lock anything; otherwise
+      // it is the confirm button. ESC always cancels.
+      (destructive ? cancelRef : confirmRef).current?.focus();
+    }
     if (!open && d.open) d.close();
-  }, [open]);
+  }, [open, destructive]);
 
   function handleBackdropClick(e: React.MouseEvent<HTMLDialogElement>) {
     // Native <dialog> backdrop clicks bubble to the dialog itself. Detect
@@ -76,6 +84,7 @@ export function ConfirmDialog({
         )}
         <div className="mt-5 flex items-center justify-end gap-2">
           <button
+            ref={cancelRef}
             type="button"
             onClick={onCancel}
             disabled={pending}
@@ -84,12 +93,10 @@ export function ConfirmDialog({
             {cancelLabel}
           </button>
           <button
+            ref={confirmRef}
             type="button"
             onClick={onConfirm}
             disabled={pending}
-            // autoFocus is intentional on the confirm button so ENTER
-            // confirms; ESC always cancels via the dialog's native behavior.
-            autoFocus
             className={`text-[11px] uppercase tracking-[0.18em] font-semibold px-4 py-2 rounded-xs border-2 transition disabled:opacity-50 ${
               destructive
                 ? "bg-rust-700 border-rust-700 text-cream-50 hover:bg-rust-800 hover:border-rust-800"

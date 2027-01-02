@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { NETWORK_ERROR, failureMessage } from "@/lib/request-errors";
 
 export function UnlockForm() {
   const [token, setToken] = useState("");
@@ -11,21 +12,24 @@ export function UnlockForm() {
     e.preventDefault();
     setError(null);
     startTransition(async () => {
-      const res = await fetch("/api/admin/unlock", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token }),
-      });
+      let res: Response;
+      try {
+        res = await fetch("/api/admin/unlock", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+      } catch {
+        // No response at all. Without this the rejection escaped the
+        // transition and replaced the page with the error screen.
+        setError(NETWORK_ERROR);
+        return;
+      }
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        if (res.status === 429) {
-          const retryS = Math.ceil((data?.retryAfterMs ?? 0) / 1000);
-          setError(`Too many attempts. Try again in ${retryS}s.`);
-        } else if (res.status === 401) {
-          setError("Token did not match.");
-        } else {
-          setError(data?.error ?? `HTTP ${res.status}`);
-        }
+        const data: unknown = await res.json().catch(() => null);
+        setError(
+          res.status === 401 ? "Token did not match." : failureMessage(res.status, data)
+        );
         return;
       }
       // Hard nav so the locked layout re-runs server-side and picks up

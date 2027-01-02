@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { NETWORK_ERROR, failureMessage } from "@/lib/request-errors";
 
 export interface AdminScoreRow {
   id: string;
@@ -29,18 +30,24 @@ export function ScoreRow({ score }: { score: AdminScoreRow }) {
   function del() {
     setError(null);
     startTransition(async () => {
-      const res = await fetch("/api/user-scores", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userScoreId: score.id }),
-      });
+      let res: Response;
+      try {
+        res = await fetch("/api/user-scores", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userScoreId: score.id }),
+        });
+      } catch {
+        setError(NETWORK_ERROR);
+        return;
+      }
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
         if (res.status === 401 && data?.error === "ADMIN_LOCKED") {
           setError("ADMIN_LOCKED");
           return;
         }
-        setError(data?.error ?? `HTTP ${res.status}`);
+        setError(failureMessage(res.status, data));
         return;
       }
       router.refresh();
