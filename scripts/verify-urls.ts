@@ -35,14 +35,9 @@ import * as path from "path";
 import { parseDocument } from "yaml";
 import type { Document, Scalar } from "yaml";
 import { verifyOne, urlDepth, type VerifyResult } from "../lib/url-liveness";
+import { PRESIDENT_SLUGS as ALL_SLUGS } from "../lib/taxonomy";
 
 const SCORES_DIR = path.resolve(__dirname, "..", "scores");
-const ALL_SLUGS = [
-  "franklin_d_roosevelt", "harry_s_truman", "dwight_d_eisenhower", "john_f_kennedy",
-  "lyndon_b_johnson", "richard_nixon", "gerald_ford", "jimmy_carter",
-  "ronald_reagan", "george_h_w_bush", "bill_clinton", "george_w_bush",
-  "barack_obama", "donald_trump_t1", "joe_biden", "donald_trump_t2",
-];
 
 type NewStatus = "verified" | "shallow" | "failed" | "not_applicable" | "retryable";
 

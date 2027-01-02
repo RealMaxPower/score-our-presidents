@@ -64,7 +64,7 @@ Do these in any order. All are independent.
    - `UPSTASH_REDIS_REST_TOKEN`
 
    If you connect Upstash through the Vercel Marketplace instead, it injects `KV_REST_API_URL` / `KV_REST_API_TOKEN`. The app accepts either pair (see `resolveRedisCreds` in [lib/rate-limit.ts](lib/rate-limit.ts)).
-4. **Keepalive:** Upstash archives free-tier databases after a period of inactivity, and before launch the rate limiter barely touches Redis. The daily Vercel Cron in [vercel.json](vercel.json) calls `/api/cron/kv-heartbeat`, which writes and reads back a `psf-heartbeat:last` key with a 30-day TTL. It has to be a data command, because Upstash doesn't count `PING` as activity. Set `CRON_SECRET` in Vercel so the endpoint rejects unauthenticated callers.
+4. **Keepalive:** Upstash archives free-tier databases after a period of inactivity, and before launch the rate limiter barely touches Redis. The daily Vercel Cron in [vercel.json](vercel.json) calls `/api/cron/kv-heartbeat`, which writes and reads back a `psf-heartbeat:last` key with a 30-day TTL. It has to be a data command, because Upstash doesn't count `PING` as activity. Set `CRON_SECRET` in Vercel (`openssl rand -base64 32`): it is required in production, Vercel Cron sends it as a bearer token, and without it the endpoint rejects every call, Vercel's included.
 
 ### 2.3 Resend (skip if not using magic-link auth)
 
@@ -100,8 +100,8 @@ openssl rand -base64 32    # save as NEXTAUTH_SECRET
 openssl rand -base64 32    # save as ADMIN_TOKEN
 ```
 
-- `NEXTAUTH_SECRET` — signs JWT session tokens. Validator at [lib/env.ts:65-89](lib/env.ts#L65-L89) refuses any value `< 32 chars` or matching `dev-secret-*`.
-- `ADMIN_TOKEN` — second-factor shared secret gating `/admin/*`. Validator at [lib/env.ts:128-138](lib/env.ts#L128-L138) refuses any value `< 32 chars`. You'll enter this at `/admin/unlock` once per browser/device.
+- `NEXTAUTH_SECRET` — signs JWT session tokens (`AUTH_SECRET`, the name Auth.js v5 prefers, works too). The validator in [lib/env-guard.ts](lib/env-guard.ts) refuses any value `< 32 chars` or matching `dev-secret-*`.
+- `ADMIN_TOKEN` — second-factor shared secret gating `/admin/*`. The same validator refuses any value `< 32 chars`. You'll enter this at `/admin/unlock` once per browser/device.
 
 Store both in a password manager. Rotating either requires redeploying with the new value (and re-unlocking all admin browsers for `ADMIN_TOKEN`).
 
@@ -119,7 +119,9 @@ Framework preset is auto-detected as Next.js. Build command, output directory, i
 
 In the import flow (or later under **Settings → Environment Variables**), set the following in **Production** scope. Most should also be in **Preview** if you want previews to fully work.
 
-**Required — server refuses to boot without all of these:**
+A production deploy that is missing any of the checked variables fails during the build, with one message listing everything to fix, so it never replaces the live deployment. A preview deploy only logs a warning: without them its admin area stays locked, its cron endpoint rejects every call and its rate limits are per-instance.
+
+**Required — a production server refuses to start without all of these:**
 
 | Variable | Value |
 |---|---|
@@ -131,8 +133,9 @@ In the import flow (or later under **Settings → Environment Variables**), set 
 | `AUTH_DISABLE_DEV_CREDENTIALS` | `1` |
 | `AUTH_DISABLE_DEV_COOKIE` | `1` |
 | `ADMIN_TOKEN` | The second 32+ char value from [step 2.6](#26-generate-secrets) — gates `/admin/*` |
-| `UPSTASH_REDIS_REST_URL` | From [step 2.2](#22-upstash) |
-| `UPSTASH_REDIS_REST_TOKEN` | From [step 2.2](#22-upstash) |
+| `UPSTASH_REDIS_REST_URL` | From [step 2.2](#22-upstash). Not needed if the Vercel Marketplace integration already set `KV_REST_API_URL` |
+| `UPSTASH_REDIS_REST_TOKEN` | From [step 2.2](#22-upstash). Not needed if the integration already set `KV_REST_API_TOKEN` |
+| `CRON_SECRET` | A third value from `openssl rand -base64 32` — see the keepalive note in [step 2.2](#22-upstash) |
 
 **At least one auth provider:**
 
@@ -149,7 +152,7 @@ In the import flow (or later under **Settings → Environment Variables**), set 
 | `NEXT_PUBLIC_SENTRY_DSN` | Same as `SENTRY_DSN`, only if you want browser errors reported |
 | `LOG_LEVEL` | `info` (default) |
 
-The full validation rules live in [lib/env.ts](lib/env.ts). If you get an `Invalid environment configuration` error on first deploy, the message lists the exact problems.
+The full validation rules live in [lib/env-guard.ts](lib/env-guard.ts) and [lib/env.ts](lib/env.ts). If the first deploy fails with `Unsafe production configuration` or `Invalid environment configuration`, the message lists the exact problems.
 
 ### 3.3 Region
 
@@ -224,7 +227,7 @@ Two-step gate: NextAuth session **plus** the `ADMIN_TOKEN` unlock cookie. **For 
 
 - Sign in as your admin account (the user with `is_admin = true` in the DB — set manually via Prisma Studio or psql against the Neon direct URL after first sign-in)
 - Visit `/admin` → expect a **307 redirect to `/admin/unlock`** (signed-in admin, not yet unlocked)
-- Paste the `ADMIN_TOKEN` value into the unlock form → land on the `/admin` dashboard. Cookie is `httpOnly`, `SameSite=Strict`, `path=/`, short-lived
+- Paste the `ADMIN_TOKEN` value into the unlock form → land on the `/admin` dashboard. Cookie is `httpOnly`, `SameSite=Strict`, `path=/`, and expires 8 hours after unlocking
 - Click "Lock" in the admin nav → next `/admin` access redirects to `/admin/unlock` again
 - Sign out, visit `/admin` while signed out → **404** (not 401), confirming the route's existence isn't leaked to non-admins
 - Sign in as a non-admin user, visit `/admin` → **404** (same — admin paths invisible to non-admins)
@@ -280,9 +283,9 @@ If a migration is destructive, create a Neon branch first (console → **Branche
 
 Vercel → **Settings → Environment Variables** → update → **Save**. A redeploy is required for changes to take effect — trigger via dashboard or push an empty commit.
 
-The validator runs at server startup, not at edit time. A bad value won't be caught until the next deploy boots.
+The validator runs during the production build and again at server startup, not at edit time. A bad value is caught by the next deploy, which fails to build and leaves the current deployment serving.
 
-**Rotating `ADMIN_TOKEN`**: change the env value and redeploy. Every admin unlock cookie is invalidated on next request (the cookie value no longer matches the env). Admins re-unlock with the new token. Useful after a suspected leak or staff change.
+**Rotating `ADMIN_TOKEN`**: change the env value and redeploy. Every admin unlock cookie is invalidated on next request (its signature no longer verifies). Admins re-unlock with the new token. Useful after a suspected leak or staff change.
 
 **Rotating `NEXTAUTH_SECRET`**: change the env value and redeploy. Every JWT session is invalidated immediately; users sign in again. More disruptive — use only after a confirmed leak.
 

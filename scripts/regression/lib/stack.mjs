@@ -31,6 +31,7 @@ const DB_CONTAINER = "presidential-scoring-db";
 // Fresh per run; never written anywhere but child-process env.
 export const AUTH_SECRET = randomBytes(32).toString("base64url");
 export const ADMIN_TOKEN = randomBytes(24).toString("base64url");
+const CRON_SECRET = randomBytes(24).toString("base64url");
 
 function run(cmd, args, opts = {}) {
   return execFileSync(cmd, args, { stdio: "inherit", ...opts });
@@ -64,10 +65,16 @@ export function testEnv({ dbName, port }) {
     // Inlined at build time, so it must be identical for both refs or every
     // canonical/OG URL would show up as a text diff.
     NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
-    // Same production guards Vercel runs with (lib/env.ts enforces them).
+    // Same production guards Vercel runs with (lib/env-guard.ts enforces
+    // them, and refuses to start the server if any is missing).
     AUTH_DISABLE_DEV_COOKIE: "1",
     AUTH_DISABLE_DEV_CREDENTIALS: "1",
     ADMIN_TOKEN,
+    CRON_SECRET,
+    // The one deliberate difference from production: there is no Redis here,
+    // so accept in-process rate limits. Sound for this single long-lived
+    // `next start` process; the guard documents why it is not on serverless.
+    RATE_LIMIT_IN_MEMORY_OK: "1",
   };
 }
 
@@ -113,7 +120,7 @@ export function build(dir, env) {
 
 // Seeded user ids are random UUIDs, and admin pages print id prefixes, so pin
 // them to fixed values (nothing references user_profiles yet at this point).
-const PINNED_USER_IDS = {
+export const PINNED_USER_IDS = {
   "max@example.com": "00000000-0000-4000-8000-000000000001",
   "alex@example.com": "00000000-0000-4000-8000-000000000002",
   "newbie@example.com": "00000000-0000-4000-8000-000000000003",

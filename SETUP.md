@@ -40,8 +40,9 @@ pnpm install
 # 2. Configure env
 cp .env.example .env
 # Edit .env: set DATABASE_URL (and POSTGRES_URL_NON_POOLING for Neon).
-# Leave NEXTAUTH_SECRET as the placeholder for dev; lib/env.ts only enforces
-# a real secret at production server start (NEXT_PHASE=phase-production-server).
+# Leave NEXTAUTH_SECRET as the placeholder for dev; the production checks in
+# lib/env-guard.ts only apply to a production server, never to `pnpm dev` or
+# a local `pnpm build`.
 
 # 3. Generate Prisma client
 pnpm prisma generate
@@ -83,7 +84,7 @@ curl http://localhost:3000/api/presidents | jq .rankings[0]
 2. Enter `max@example.com` (admin) — no password needed in dev
 3. Header shows your initials in a circle; menu has admin-only links if you signed in as max@
 
-Production swap: set `GOOGLE_CLIENT_ID/SECRET` for Google OAuth, or `AUTH_RESEND_KEY` + `EMAIL_FROM` for magic links — `auth.ts` activates each provider when its env vars are present. In production, `AUTH_DISABLE_DEV_CREDENTIALS=1` and `AUTH_DISABLE_DEV_COOKIE=1` are **required** (env validator rejects boots without them).
+Production swap: set `GOOGLE_CLIENT_ID/SECRET` for Google OAuth, or `AUTH_RESEND_KEY` + `EMAIL_FROM` for magic links — `auth.ts` activates each provider when its env vars are present. In production both dev sign-in paths are off regardless, and `AUTH_DISABLE_DEV_CREDENTIALS=1` and `AUTH_DISABLE_DEV_COOKIE=1` are still **required** (a production server refuses to start without them).
 
 ## Useful scripts
 

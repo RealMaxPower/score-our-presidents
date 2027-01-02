@@ -40,7 +40,9 @@ export async function GET(request: Request) {
       party: p.party,
       termStart: p.termStart,
       termEnd: p.termEnd,
-      weightedTotal: Number(p.weightedTotal.toFixed(2)),
+      // Never null for the nine built-in lenses (every category has weight).
+      weightedTotal:
+        p.weightedTotal === null ? null : Number(p.weightedTotal.toFixed(2)),
       catTenDropped: p.catTenDropped,
     })),
   });

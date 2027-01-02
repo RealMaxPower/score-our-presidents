@@ -3,15 +3,19 @@
 // exists. The fallback keeps existing E2E + smoke flows working in dev mode
 // without any OAuth credentials configured.
 //
-// Production should disable the dev-cookie fallback by setting
-// `AUTH_DISABLE_DEV_COOKIE=1`.
+// The dev cookie is an unsigned email address, so honouring it means anyone
+// can be anyone. It is ignored whenever NODE_ENV is "production", and also
+// whenever `AUTH_DISABLE_DEV_COOKIE=1` (see `devCookieEnabled`).
 //
 // Server-only — never bundle into a client component (would expose the
 // session-cookie reading path to the browser).
 import "server-only";
 
+import { cache } from "react";
 import { cookies } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import { auth as nextAuth } from "@/auth";
+import { devCookieEnabled } from "./env-guard";
 import { prisma } from "./prisma";
 
 const SESSION_COOKIE = "psf_session";
@@ -45,7 +49,10 @@ function toSessionUser(
   };
 }
 
-export async function currentUser(): Promise<SessionUser | null> {
+// Wrapped in React `cache()` so the root layout and the page it renders
+// share one lookup per request. Outside a React render (route handlers) it
+// is a plain call.
+export const currentUser = cache(async (): Promise<SessionUser | null> => {
   // 1. Preferred: NextAuth.js v5 session
   try {
     const session = await nextAuth();
@@ -55,19 +62,27 @@ export async function currentUser(): Promise<SessionUser | null> {
       });
       if (profile && !profile.deletedAt) return toSessionUser(profile);
     }
-  } catch {
-    // NextAuth not configured (e.g. NEXTAUTH_SECRET missing in dev) — fall through.
+  } catch (err) {
+    // Let Next's own control-flow errors through (a request-time API used
+    // during prerender, redirects).
+    unstable_rethrow(err);
+    // Anything else (NextAuth not configured in dev, the database briefly
+    // unreachable) is treated as signed out, which fails closed. Say so:
+    // silently, this looked like every user being signed out for no reason.
+    console.error("[auth] session lookup failed; treating as signed out", {
+      error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+    });
   }
 
   // 2. Dev fallback: psf_session cookie storing UserProfile.email
-  if (process.env.AUTH_DISABLE_DEV_COOKIE === "1") return null;
+  if (!devCookieEnabled()) return null;
   const c = await cookies();
   const email = c.get(SESSION_COOKIE)?.value;
   if (!email) return null;
   const profile = await prisma.userProfile.findUnique({ where: { email } });
   if (!profile || profile.deletedAt) return null;
   return toSessionUser(profile);
-}
+});
 
 export async function requireUser(): Promise<SessionUser> {
   const u = await currentUser();

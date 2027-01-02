@@ -81,6 +81,8 @@ export const evidenceSchema = z
   })
   .strict();
 
+// Whole numbers only: the database column is an integer, and a fractional
+// score would be silently truncated or rejected at seed time.
 const score = z.number().int().min(0).max(10).nullable();
 
 export const subCriterionSchema = z

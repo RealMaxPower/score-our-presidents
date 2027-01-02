@@ -13,7 +13,7 @@
 // Non-identifying aggregate snapshots have no user FK and intentionally remain.
 
 import { NextResponse } from "next/server";
-import { runInTransaction } from "@/lib/prisma";
+import { prisma, runInTransaction } from "@/lib/prisma";
 import { withExactEmail } from "@/lib/email-match";
 import { currentUser, clearSessionCookie } from "@/lib/auth";
 import { requireJsonContentType } from "@/lib/http";
@@ -28,6 +28,17 @@ export async function DELETE(request: Request) {
   const user = await currentUser();
   if (!user) {
     return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+  }
+
+  // The last admin cannot delete themselves: nobody would be left who can
+  // grant the role, and recovering means editing the database by hand.
+  if (user.isAdmin) {
+    const otherAdmins = await prisma.userProfile.count({
+      where: { isAdmin: true, deletedAt: null, id: { not: user.id } },
+    });
+    if (otherAdmins === 0) {
+      return NextResponse.json({ error: "LAST_ADMIN" }, { status: 409 });
+    }
   }
 
   // Capture identity before the row is gone — needed for the auth-table purge
