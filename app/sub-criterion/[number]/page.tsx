@@ -7,6 +7,7 @@ import {
   type PresidentScoreOnSub,
 } from "@/lib/queries";
 import { formatTerm, partyLabel } from "@/lib/format";
+import { isEraNotApplicable } from "@/lib/rankings-math";
 import { SITE_NAME } from "@/lib/site-config";
 import { EvidenceList } from "@/components/evidence-list";
 import { VoteWidget } from "@/components/vote-widget";
@@ -131,7 +132,9 @@ export default async function SubCriterionPage(
         <p className="text-stone-500 text-sm italic mt-4">
           All 16 modern US presidents ranked by their net score on this single
           sub-criterion. Good and harm are scored 0–10 independently; net is
-          good minus harm. Click a name for the full scorecard.
+          good minus harm. Presidents the question did not apply to in their
+          era, or who cannot be scored on it yet, are listed at the end
+          without a rank. Click a name for the full scorecard.
         </p>
       </header>
 
@@ -166,7 +169,7 @@ export default async function SubCriterionPage(
                   <span className="text-xs text-stone-400">
                     {formatTerm(s.termStart, s.termEnd)}
                     {s.insufficientTimeElapsed && " · insufficient time elapsed"}
-                    {s.goodScore === 0 && s.harmScore === 0 && " · era n/a"}
+                    {isEraNotApplicable(s) && " · era n/a"}
                   </span>
                 </li>
               ))}

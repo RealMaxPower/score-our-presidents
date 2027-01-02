@@ -15,10 +15,15 @@ export async function POST(request: Request) {
 
   const user = await currentUser();
   await clearAdminUnlockCookie();
-  await logAuditEvent({
-    action: "admin.lock",
-    actorId: user?.id ?? null,
-    request,
-  });
+  // Only a signed-in caller leaves an audit entry. This endpoint answers
+  // anyone (see above), and an anonymous call would otherwise be a free,
+  // unlimited way to append rows to the audit log.
+  if (user) {
+    await logAuditEvent({
+      action: "admin.lock",
+      actorId: user.id,
+      request,
+    });
+  }
   return NextResponse.json({ locked: true });
 }

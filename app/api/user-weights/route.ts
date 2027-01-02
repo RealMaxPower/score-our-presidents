@@ -8,7 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { prisma, runInTransaction } from "@/lib/prisma";
 import { currentUser } from "@/lib/auth";
 import { requireJsonContentType } from "@/lib/http";
 
@@ -79,10 +79,12 @@ export async function POST(request: Request) {
     })
     .filter((r): r is NonNullable<typeof r> => r !== null);
 
-  await prisma.$transaction([
-    prisma.userWeight.deleteMany({ where: { userId: user.id } }),
-    prisma.userWeight.createMany({ data: rows }),
-  ]);
+  // Replace the whole vector atomically: the old rows go and the new ones
+  // arrive together, or nothing changes.
+  await runInTransaction(async (tx) => {
+    await tx.userWeight.deleteMany({ where: { userId: user.id } });
+    await tx.userWeight.createMany({ data: rows });
+  });
 
   return NextResponse.json({ saved: rows.length });
 }

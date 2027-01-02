@@ -246,7 +246,7 @@ export async function DELETE(request: Request) {
   const isAdminDelete = existing.userId !== user.id && user.isAdmin;
   // Cross-user delete is a privileged admin action — require the second
   // factor (unlock cookie). Owner-deletes never require unlock.
-  if (isAdminDelete && !(await isAdminUnlocked())) {
+  if (isAdminDelete && !(await isAdminUnlocked(user))) {
     return NextResponse.json(
       { error: "ADMIN_LOCKED" },
       { status: 401 }

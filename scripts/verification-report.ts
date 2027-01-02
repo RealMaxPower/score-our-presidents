@@ -17,13 +17,8 @@ import * as path from "path";
 import * as yaml from "yaml";
 import { presidentScoreSchema, VERIFICATION_STATUSES } from "../lib/score-schema";
 import { urlDepth } from "../lib/url-liveness";
+import { PRESIDENT_SLUGS } from "../lib/taxonomy";
 
-const PRESIDENT_SLUGS = [
-  "franklin_d_roosevelt", "harry_s_truman", "dwight_d_eisenhower", "john_f_kennedy",
-  "lyndon_b_johnson", "richard_nixon", "gerald_ford", "jimmy_carter",
-  "ronald_reagan", "george_h_w_bush", "bill_clinton", "george_w_bush",
-  "barack_obama", "donald_trump_t1", "joe_biden", "donald_trump_t2",
-];
 
 const SCORES_DIR = path.resolve(__dirname, "..", "scores");
 const VSTATUSES = VERIFICATION_STATUSES; // pending | verified | shallow | failed | not_applicable

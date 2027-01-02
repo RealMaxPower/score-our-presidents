@@ -1,7 +1,8 @@
 // POST /api/admin/unlock   body: { token: string }
 //   - Caller must already be signed in AND have isAdmin=true; otherwise 404.
 //   - Rate-limited per IP (same AUTH_PER_MIN/HOUR as sign-in routes).
-//   - On match, sets the httpOnly SameSite=Strict admin unlock cookie.
+//   - On match, sets the httpOnly SameSite=Strict admin unlock cookie
+//     (a signed 8-hour value bound to this account, not the token).
 //   - Writes an audit_log entry either way.
 
 import { NextResponse } from "next/server";
@@ -28,9 +29,11 @@ export async function POST(request: Request) {
   // hits the limit (and so a stolen session cookie can't be used to
   // brute-force the token without being throttled).
   const ip = getClientIp(request);
+  // failClosed: if the rate-limit backend is down, refuse. This endpoint
+  // guards a guessable secret, so "no limit" is not an acceptable fallback.
   const [minute, hour] = await Promise.all([
-    enforce(`admin-unlock:min:${ip}`, AUTH_PER_MIN),
-    enforce(`admin-unlock:hr:${ip}`, AUTH_PER_HOUR),
+    enforce(`admin-unlock:min:${ip}`, AUTH_PER_MIN, { failClosed: true }),
+    enforce(`admin-unlock:hr:${ip}`, AUTH_PER_HOUR, { failClosed: true }),
   ]);
   if (!minute.ok || !hour.ok) {
     const wait = Math.max(minute.retryAfterMs ?? 0, hour.retryAfterMs ?? 0);
@@ -76,7 +79,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "INVALID_TOKEN" }, { status: 401 });
   }
 
-  await setAdminUnlockCookie();
+  await setAdminUnlockCookie(user);
   await logAuditEvent({
     action: "admin.unlock.success",
     actorId: user.id,
