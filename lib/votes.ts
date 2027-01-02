@@ -1,6 +1,7 @@
 // Vote aggregation read helpers. The write path lives in app/api/votes/route.ts.
 
 import { prisma } from "./prisma";
+import { COUNTED_VOTER } from "./community-eligibility";
 
 export type VoteTargetType = "sub_criterion" | "category" | "president";
 export type VoteDirection = "agree" | "disagree";
@@ -35,7 +36,8 @@ export async function getVoteCounts(
 
   const grouped = await prisma.userVote.groupBy({
     by: ["targetId", "direction"],
-    where: { targetType, targetId: { in: targetIds } },
+    // Votes from suspended accounts are not counted.
+    where: { targetType, targetId: { in: targetIds }, user: COUNTED_VOTER },
     _count: { _all: true },
   });
 
@@ -118,7 +120,8 @@ export async function getVoteCountsForTargets(
 
   const grouped = await prisma.userVote.groupBy({
     by: ["targetType", "targetId", "direction"],
-    where: { OR: orClauses },
+    // Votes from suspended accounts are not counted.
+    where: { OR: orClauses, user: COUNTED_VOTER },
     _count: { _all: true },
   });
   for (const row of grouped) {

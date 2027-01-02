@@ -12,6 +12,7 @@ interface ExistingScore {
     sourceUrl: string;
     claim: string;
     direction: "good" | "harm";
+    sourceType?: string;
   }[];
 }
 
@@ -42,7 +43,12 @@ export function UserScoreForm({
   const [direction, setDirection] = useState<"good" | "harm">(
     existing?.evidence[0]?.direction ?? "good"
   );
-  const [sourceType, setSourceType] = useState<SourceType>("journalism");
+  // Editing keeps the source type that was saved; it used to reset to
+  // "journalism" on every edit.
+  const [sourceType, setSourceType] = useState<SourceType>(() => {
+    const saved = existing?.evidence[0]?.sourceType;
+    return SOURCE_TYPES.includes(saved as SourceType) ? (saved as SourceType) : "journalism";
+  });
 
   const net = good - harm;
 

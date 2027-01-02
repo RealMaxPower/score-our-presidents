@@ -1,12 +1,19 @@
 // One-shot CLI wrapper for the outlier-detection job.
-// Production: schedule via BullMQ (architecture-v1.md §9) or cron.
-// Dev: run manually with `pnpm tsx db/run-outlier-detection.ts`.
+//
+//   pnpm tsx db/run-outlier-detection.ts
+//
+// Nothing schedules this. Run it by hand, or from a scheduler of your choice.
+// It uses its own Prisma client (the app's lib/prisma.ts is server-only and
+// cannot be loaded here) and reads DATABASE_URL the way the seed does.
 
+import { PrismaClient } from "@prisma/client";
 import { detectOutliers } from "../lib/outlier-detection";
+
+const prisma = new PrismaClient();
 
 async function main() {
   const startedAt = Date.now();
-  const stats = await detectOutliers();
+  const stats = await detectOutliers(prisma);
   const elapsed = Date.now() - startedAt;
   console.log("✓ Outlier detection complete");
   console.log(`  groups examined:        ${stats.examinedGroups}`);
@@ -14,10 +21,13 @@ async function main() {
   console.log(`  scores unflagged:       ${stats.unflaggedThisRun}`);
   console.log(`  reputation decrements:  ${stats.reputationDecrements}`);
   console.log(`  elapsed:                ${elapsed}ms`);
-  process.exit(0);
 }
 
-main().catch((e) => {
-  console.error("✗ Outlier detection failed", e);
-  process.exit(1);
-});
+main()
+  .catch((e) => {
+    console.error("✗ Outlier detection failed", e);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

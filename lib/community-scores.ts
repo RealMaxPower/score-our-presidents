@@ -8,37 +8,17 @@
 // Display threshold: surface a community aggregate only when N ≥ DISPLAY_MIN.
 
 import { prisma } from "./prisma";
+import { COUNTED_SCORE } from "./community-eligibility";
+import { summarizeScores, type CommunityScore } from "./community-math";
+
+export { emptyCommunityScore } from "./community-math";
+export type { CommunityScore } from "./community-math";
 
 export const DISPLAY_MIN = 5;
 
-export interface CommunityScore {
-  count: number; // total contributors (incl. low-confidence)
-  countQualifying: number; // contributors above reputation floor
-  medianGood: number | null;
-  medianHarm: number | null;
-  netMedian: number | null;
-  shouldDisplay: boolean; // count >= DISPLAY_MIN
-}
-
-function median(values: number[]): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2
-    ? sorted[mid]
-    : (sorted[mid - 1] + sorted[mid]) / 2;
-}
-
-export function emptyCommunityScore(): CommunityScore {
-  return {
-    count: 0,
-    countQualifying: 0,
-    medianGood: null,
-    medianHarm: null,
-    netMedian: null,
-    shouldDisplay: false,
-  };
-}
+// Both aggregates count the same scores (COUNTED_SCORE): complete, not flagged
+// as an outlier, and from a user who is not suspended and has reputation above
+// zero. Suspending an account therefore removes its scores from the medians.
 
 /**
  * Aggregate community scores for one president across many sub-criteria.
@@ -52,44 +32,21 @@ export async function getCommunityScoresForPresident(
 
   const rows = await prisma.userScore.findMany({
     where: {
+      ...COUNTED_SCORE,
       presidentId,
       subCriterionId: { in: subCriterionIds },
-      goodScore: { not: null },
-      harmScore: { not: null },
     },
-    select: {
-      subCriterionId: true,
-      goodScore: true,
-      harmScore: true,
-      user: { select: { reputationScore: true } },
-    },
+    select: { subCriterionId: true, goodScore: true, harmScore: true },
   });
 
-  const buckets = new Map<string, { good: number[]; harm: number[] }>();
-  for (const r of rows) {
-    if (r.goodScore === null || r.harmScore === null) continue;
-    const repNum = Number(r.user.reputationScore);
-    if (repNum <= 0) continue; // zero-reputation scores hidden
-    const bucket = buckets.get(r.subCriterionId) ?? { good: [], harm: [] };
-    bucket.good.push(r.goodScore);
-    bucket.harm.push(r.harmScore);
-    buckets.set(r.subCriterionId, bucket);
-  }
-
-  const out = new Map<string, CommunityScore>();
-  for (const [subId, b] of buckets) {
-    const mg = median(b.good);
-    const mh = median(b.harm);
-    out.set(subId, {
-      count: b.good.length,
-      countQualifying: b.good.length,
-      medianGood: mg,
-      medianHarm: mh,
-      netMedian: mg - mh,
-      shouldDisplay: b.good.length >= DISPLAY_MIN,
-    });
-  }
-  return out;
+  return summarizeScores(
+    rows.flatMap((r) =>
+      r.goodScore === null || r.harmScore === null
+        ? []
+        : [{ key: r.subCriterionId, good: r.goodScore, harm: r.harmScore }]
+    ),
+    DISPLAY_MIN
+  );
 }
 
 /**
@@ -104,44 +61,21 @@ export async function getCommunityScoresForSubCriterion(
 
   const rows = await prisma.userScore.findMany({
     where: {
+      ...COUNTED_SCORE,
       subCriterionId,
       presidentId: { in: presidentIds },
-      goodScore: { not: null },
-      harmScore: { not: null },
     },
-    select: {
-      presidentId: true,
-      goodScore: true,
-      harmScore: true,
-      user: { select: { reputationScore: true } },
-    },
+    select: { presidentId: true, goodScore: true, harmScore: true },
   });
 
-  const buckets = new Map<string, { good: number[]; harm: number[] }>();
-  for (const r of rows) {
-    if (r.goodScore === null || r.harmScore === null) continue;
-    const repNum = Number(r.user.reputationScore);
-    if (repNum <= 0) continue;
-    const bucket = buckets.get(r.presidentId) ?? { good: [], harm: [] };
-    bucket.good.push(r.goodScore);
-    bucket.harm.push(r.harmScore);
-    buckets.set(r.presidentId, bucket);
-  }
-
-  const out = new Map<string, CommunityScore>();
-  for (const [pid, b] of buckets) {
-    const mg = median(b.good);
-    const mh = median(b.harm);
-    out.set(pid, {
-      count: b.good.length,
-      countQualifying: b.good.length,
-      medianGood: mg,
-      medianHarm: mh,
-      netMedian: mg - mh,
-      shouldDisplay: b.good.length >= DISPLAY_MIN,
-    });
-  }
-  return out;
+  return summarizeScores(
+    rows.flatMap((r) =>
+      r.goodScore === null || r.harmScore === null
+        ? []
+        : [{ key: r.presidentId, good: r.goodScore, harm: r.harmScore }]
+    ),
+    DISPLAY_MIN
+  );
 }
 
 /** Get current user's existing score on one (president, sub-criterion). */
