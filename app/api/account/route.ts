@@ -29,6 +29,17 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
   }
 
+  // The last admin cannot delete themselves: nobody would be left who can
+  // grant the role, and recovering means editing the database by hand.
+  if (user.isAdmin) {
+    const otherAdmins = await prisma.userProfile.count({
+      where: { isAdmin: true, deletedAt: null, id: { not: user.id } },
+    });
+    if (otherAdmins === 0) {
+      return NextResponse.json({ error: "LAST_ADMIN" }, { status: 409 });
+    }
+  }
+
   // Capture identity before the row is gone — needed for the auth-table purge
   // and the confirmation email.
   const { id, email, displayName } = user;

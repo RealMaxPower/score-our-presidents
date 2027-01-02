@@ -11,9 +11,11 @@
 //
 // Auth: Vercel Cron sends `Authorization: Bearer $CRON_SECRET` when CRON_SECRET
 // is set. We require it so the endpoint isn't a public, unauthenticated way to
-// drive Upstash/Vercel usage.
+// drive Upstash/Vercel usage. In production an unset CRON_SECRET means the
+// endpoint is closed, not open; only local development may call it without.
 
 import { NextResponse } from "next/server";
+import { constantTimeEqual } from "@/lib/constant-time";
 import { touchRateLimitBackend } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -21,10 +23,15 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (secret) {
-    const auth = request.headers.get("authorization");
-    if (auth !== `Bearer ${secret}`) {
+    const auth = request.headers.get("authorization") ?? "";
+    if (!constantTimeEqual(auth, `Bearer ${secret}`)) {
       return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
     }
+  } else if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { ok: false, error: "CRON_SECRET_NOT_CONFIGURED" },
+      { status: 503 }
+    );
   }
 
   try {
@@ -50,12 +57,13 @@ export async function GET(request: Request) {
       touchedAt: new Date().toISOString(),
     });
   } catch (err) {
+    // The detail goes to the server log, not to the caller: Upstash error
+    // text can include the database host.
+    console.error("[cron] kv-heartbeat failed", {
+      error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+    });
     return NextResponse.json(
-      {
-        ok: false,
-        error: "HEARTBEAT_FAILED",
-        message: err instanceof Error ? err.message : String(err),
-      },
+      { ok: false, error: "HEARTBEAT_FAILED" },
       { status: 502 }
     );
   }

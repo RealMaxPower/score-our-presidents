@@ -265,7 +265,7 @@ export async function runFlows(browser, side, outDir) {
     const cookies = [];
     if (flow.role === "user") cookies.push(await sessionCookie(origin, ROLE_USERS.user));
     if (flow.role === "admin" || flow.role === "admin-locked") cookies.push(await sessionCookie(origin, ROLE_USERS.admin));
-    if (flow.role === "admin") cookies.push(adminUnlockCookie(origin));
+    if (flow.role === "admin") cookies.push(adminUnlockCookie(origin, side));
     if (flow.role === "throwaway") cookies.push(await sessionCookie(origin, THROWAWAY));
     if (cookies.length) await ctx.addCookies(cookies);
     const page = await ctx.newPage();

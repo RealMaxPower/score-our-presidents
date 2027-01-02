@@ -1,5 +1,9 @@
 import { redirect } from "next/navigation";
-import { requireAdminAuthn, isAdminUnlocked } from "@/lib/admin";
+import {
+  requireAdminAuthn,
+  isAdminTokenConfigured,
+  isAdminUnlocked,
+} from "@/lib/admin";
 import { UnlockForm } from "./unlock-form";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +20,10 @@ export default async function AdminUnlockPage() {
 
   // If they're already unlocked, send them straight to the dashboard so
   // refreshing this URL doesn't re-prompt.
-  if (await isAdminUnlocked()) {
+  if (await isAdminUnlocked(admin)) {
     redirect("/admin");
   }
+  const tokenConfigured = isAdminTokenConfigured();
 
   return (
     <div className="max-w-md mx-auto py-4">
@@ -31,12 +36,23 @@ export default async function AdminUnlockPage() {
       <p className="text-sm text-charcoal-700 leading-relaxed mb-6">
         Signed in as{" "}
         <span className="font-mono">{admin.email}</span>. Enter the admin
-        token to access the admin tools in this browser. The unlock is
-        scoped to <code className="font-mono text-xs">/admin/*</code>{" "}
-        and expires after 8 hours of inactivity.
+        token to access the admin tools in this browser. The unlock
+        applies to this account in this browser only and expires 8 hours
+        after you unlock, whether or not you are still using it.
       </p>
 
-      <UnlockForm />
+      {tokenConfigured ? (
+        <UnlockForm />
+      ) : (
+        <p
+          role="alert"
+          className="text-sm text-rust-800 border border-rust-700/40 rounded-xs p-4 leading-relaxed"
+        >
+          <code className="font-mono">ADMIN_TOKEN</code> is not set on this
+          deployment, so the admin tools are locked for everyone. Set it in
+          the deployment&apos;s environment and redeploy.
+        </p>
+      )}
 
       <p className="text-xs text-stone-500 italic mt-6 leading-relaxed">
         Failed attempts are rate-limited per IP and written to the audit
