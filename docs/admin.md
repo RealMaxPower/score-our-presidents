@@ -20,11 +20,11 @@ Plus the second-factor flow: `/admin/unlock` (sign-in for the unlock cookie) and
 Two layers must both pass:
 
 1. **NextAuth session** with `isAdmin === true` on the user's `UserProfile` row
-2. **Unlock cookie** (`psf_admin_unlock`) carrying the `ADMIN_TOKEN` shared secret
+2. **Unlock cookie** (`psf_admin_unlock`) proving you entered the `ADMIN_TOKEN` shared secret
 
 If layer 1 fails, you get a **404** — the existence of `/admin/*` is deliberately not leaked. If layer 1 passes but layer 2 fails (no cookie, or the token rotated), pages redirect to `/admin/unlock`, and API routes return **`401 ADMIN_LOCKED`** so the client can surface a "Re-unlock" prompt without a dead page.
 
-Dev convenience: if `ADMIN_TOKEN` is unset locally, layer 2 is a no-op. `lib/env.ts` requires a real `ADMIN_TOKEN` (≥32 chars) before booting a production server.
+Dev convenience: if `ADMIN_TOKEN` is unset locally, layer 2 is a no-op. A production server refuses to start without a real `ADMIN_TOKEN` (≥32 chars), and if one is somehow running without it, `/admin` is locked for everyone and the unlock page says so.
 
 ## Bootstrapping the first admin
 
@@ -58,10 +58,10 @@ Then sign in as that user and proceed to the unlock flow.
 1. Sign in via your normal provider (Google, magic link, or dev credentials).
 2. Visit `/admin` — you get redirected to `/admin/unlock`.
 3. Paste `ADMIN_TOKEN` (the value from your env). The form POSTs to `/api/admin/unlock`, which rate-limits per IP and compares the submitted token against `ADMIN_TOKEN` in constant time.
-4. On success: an `httpOnly + SameSite=Strict + Secure` cookie is set, scoped to `path=/`, short-lived. You land on `/admin`.
-5. When the cookie expires (or after you click **Lock**) you re-unlock with the same token.
+4. On success: an `httpOnly + SameSite=Strict + Secure` cookie is set, scoped to `path=/`. You land on `/admin`.
+5. The unlock lasts 8 hours from the moment you unlock, not from your last click. When it expires (or after you click **Lock**, or sign out) you re-unlock with the same token.
 
-The cookie value is the token itself, but the cookie is `httpOnly` so JS can't read it, and `SameSite=Strict` prevents cross-site issuance.
+The cookie value is not the token. It is a signed value that names your account and its expiry time, so it cannot be used with another admin's session, the server rejects it once it has expired, and rotating `ADMIN_TOKEN` invalidates every outstanding cookie. **Lock** removes the cookie from that browser; it cannot recall a copy made earlier, which stays valid until its expiry.
 
 ## Dashboard (`/admin`)
 

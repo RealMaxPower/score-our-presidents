@@ -1,12 +1,20 @@
 // Two-mode rate limiter:
 //   - Production: Upstash Redis sliding-window (when UPSTASH_REDIS_REST_URL +
-//     UPSTASH_REDIS_REST_TOKEN are present)
+//     UPSTASH_REDIS_REST_TOKEN, or the KV_REST_API_* pair, are present)
 //   - Dev/fallback: in-process Map (state resets on server restart)
 //
 // Same `enforce()` API in both modes; callers do not change.
+//
+// When Upstash is configured but not answering (an error, or no reply within
+// BACKEND_TIMEOUT_MS), `enforce()` does not throw and does not wave the
+// request through: by default it falls back to the in-process limiter and
+// logs; with `failClosed` it refuses. See `enforce`.
 
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
+import { resolveRedisCreds } from "./env-guard";
+
+export { resolveRedisCreds };
 
 interface InMemoryBucket {
   timestamps: number[];
@@ -73,23 +81,8 @@ export const SENTRY_TUNNEL_PER_MINUTE: RateLimitConfig = {
 let redis: Redis | null = null;
 const limiterCache = new Map<string, Ratelimit>();
 
-// Upstash REST credentials reach us under two different naming schemes:
-//   - UPSTASH_REDIS_REST_URL / _TOKEN — manual setup; what @upstash/redis's
-//     fromEnv() and our .env.example use.
-//   - KV_REST_API_URL / _TOKEN — what the Upstash *Vercel Marketplace*
-//     integration (and legacy Vercel KV) inject automatically.
-// Vercel's integration sets only the KV_* names, so reading just UPSTASH_*
-// yields no client in production — silently disabling BOTH the rate limiter
-// and the keepalive cron (returns 200, pings nothing). Resolve from either.
-export function resolveRedisCreds(
-  env: Record<string, string | undefined> = process.env
-): { url: string; token: string } | null {
-  const url = env.UPSTASH_REDIS_REST_URL ?? env.KV_REST_API_URL;
-  const token = env.UPSTASH_REDIS_REST_TOKEN ?? env.KV_REST_API_TOKEN;
-  if (!url || !token) return null;
-  return { url, token };
-}
-
+// Credentials come from either naming scheme: see resolveRedisCreds in
+// lib/env-guard.ts (re-exported above).
 function getRedis(): Redis | null {
   if (redis) return redis;
   const creds = resolveRedisCreds();
@@ -137,16 +130,44 @@ function getUpstashLimiter(config: RateLimitConfig): Ratelimit | null {
     limiter: Ratelimit.slidingWindow(config.max, `${config.windowMs} ms`),
     prefix: "psf-rl",
     analytics: false,
+    // The library's default is 5 s, after which it resolves "allowed". Wait
+    // less, and treat that outcome as a backend failure (enforceUpstash).
+    timeout: BACKEND_TIMEOUT_MS,
   });
   limiterCache.set(cacheKey, limiter);
   return limiter;
 }
 
+// How long to wait for Upstash before treating it as down.
+export const BACKEND_TIMEOUT_MS = 2_000;
+// What a refused caller is told to wait when the backend is down.
+const BACKEND_DOWN_RETRY_MS = 30_000;
+
+/** The part of @upstash/ratelimit's limiter that `enforce` uses. */
+export interface LimiterLike {
+  limit(key: string): Promise<{
+    success: boolean;
+    remaining: number;
+    reset: number;
+    reason?: string;
+  }>;
+}
+
+class RateLimitBackendTimeout extends Error {
+  constructor() {
+    super(`no reply from the rate-limit backend within ${BACKEND_TIMEOUT_MS} ms`);
+    this.name = "RateLimitBackendTimeout";
+  }
+}
+
 async function enforceUpstash(
-  limiter: Ratelimit,
+  limiter: LimiterLike,
   key: string
 ): Promise<RateLimitResult> {
   const result = await limiter.limit(key);
+  // On timeout the library resolves `success: true, reason: "timeout"`:
+  // an answer that nobody actually gave.
+  if (result.reason === "timeout") throw new RateLimitBackendTimeout();
   return {
     ok: result.success,
     remaining: result.remaining,
@@ -175,13 +196,45 @@ function enforceMemory(key: string, config: RateLimitConfig): RateLimitResult {
 }
 
 // ── Public API ───────────────────────────────────────────────────
+export interface EnforceOptions {
+  /**
+   * What to do when the Upstash backend errors or times out.
+   *   - false (default): fall back to the in-process limiter for this call.
+   *     Weaker than Redis (per process), but never "no limit", and the
+   *     request is not failed for an outage the user did not cause.
+   *   - true: refuse the request. For endpoints that guard a guessable
+   *     secret (admin unlock), where an unlimited window is the worse harm.
+   */
+  failClosed?: boolean;
+}
+
+/** `enforce` with the limiter passed in, so the failure policy is testable. */
+export async function enforceWith(
+  limiter: LimiterLike | null,
+  key: string,
+  config: RateLimitConfig,
+  options: EnforceOptions = {}
+): Promise<RateLimitResult> {
+  if (!limiter) return enforceMemory(key, config);
+  try {
+    return await enforceUpstash(limiter, key);
+  } catch (err) {
+    console.error("[rate-limit] backend unavailable", {
+      limiter: config.name ?? `${config.max}@${config.windowMs}`,
+      policy: options.failClosed ? "refuse" : "in-process fallback",
+      error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+    });
+    if (options.failClosed) {
+      return { ok: false, remaining: 0, retryAfterMs: BACKEND_DOWN_RETRY_MS };
+    }
+    return enforceMemory(key, config);
+  }
+}
+
 export async function enforce(
   key: string,
-  config: RateLimitConfig
+  config: RateLimitConfig,
+  options: EnforceOptions = {}
 ): Promise<RateLimitResult> {
-  const upstash = getUpstashLimiter(config);
-  if (upstash) {
-    return enforceUpstash(upstash, key);
-  }
-  return enforceMemory(key, config);
+  return enforceWith(getUpstashLimiter(config), key, config, options);
 }
