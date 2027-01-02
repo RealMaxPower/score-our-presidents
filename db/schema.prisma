@@ -300,6 +300,11 @@ model UserScore {
   @@unique([userId, presidentId, subCriterionId])
   @@index([userId])
   @@index([presidentId])
+  // Community medians and the outlier job read every score of one
+  // (sub-criterion, president) pair, and a sub-criterion page reads every
+  // score of one sub-criterion. Neither can use the unique index above, whose
+  // first column is the user.
+  @@index([subCriterionId, presidentId])
   @@index([outlierFlag])
   @@map("user_scores")
 }

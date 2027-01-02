@@ -5,7 +5,12 @@ import { NextResponse } from "next/server";
 import { getRankingsByLens, LENS_WEIGHTS, type LensSlug } from "@/lib/rankings";
 import { z } from "zod";
 
-export const revalidate = 3600; // 1 hour cache
+// Public, the same for everyone, and it changes only when the scores are
+// re-seeded, so shared caches may hold it: five minutes fresh, then served
+// stale for up to an hour while it is refreshed. (`export const revalidate`
+// used to sit here and did nothing: the handler reads the request URL, which
+// makes it dynamic.)
+const CACHE_CONTROL = "public, s-maxage=300, stale-while-revalidate=3600";
 
 const querySchema = z.object({
   lens: z
@@ -29,7 +34,7 @@ export async function GET(request: Request) {
 
   const rankings = await getRankingsByLens(parsed.data.lens);
 
-  return NextResponse.json({
+  const body = {
     lens: parsed.data.lens,
     count: rankings.length,
     generatedAt: new Date().toISOString(),
@@ -45,5 +50,6 @@ export async function GET(request: Request) {
         p.weightedTotal === null ? null : Number(p.weightedTotal.toFixed(2)),
       catTenDropped: p.catTenDropped,
     })),
-  });
+  };
+  return NextResponse.json(body, { headers: { "Cache-Control": CACHE_CONTROL } });
 }

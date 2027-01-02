@@ -2,12 +2,9 @@
 
 import type { Route } from "next";
 import Link from "next/link";
-import {
-  usePathname,
-  useRouter,
-  useSearchParams,
-} from "next/navigation";
-import { useTransition } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect } from "react";
+import { SITE_NAME, SITE_TITLE } from "@/lib/site-config";
 import { type PresidentRanking } from "@/lib/rankings";
 import { BookmarkButton } from "@/components/bookmark-button";
 
@@ -46,9 +43,7 @@ export function RankingsSection({
   authed,
 }: Props) {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const pathname = usePathname();
-  const [, startTransition] = useTransition();
   const bookmarkedSet = new Set(bookmarkedIds);
 
   const lensParam = searchParams.get("lens");
@@ -64,11 +59,23 @@ export function RankingsSection({
     if (slug === "default") params.delete("lens");
     else params.set("lens", slug);
     const query = params.toString();
-    const href = `${pathname}${query ? `?${query}` : ""}` as Route;
-    startTransition(() => {
-      router.replace(href, { scroll: false });
-    });
+    // Every lens's ranking is already in this component's props, so nothing
+    // has to come from the server. The History API changes the address bar
+    // and useSearchParams() without a navigation. router.replace() re-ran the
+    // whole page on the server (every query included) for each chip.
+    window.history.replaceState(null, "", `${pathname}${query ? `?${query}` : ""}`);
   };
+
+  // The server sets the tab title from ?lens= on a full load; keep it in step
+  // when the lens changes here. Same wording as generateMetadata in
+  // app/page.tsx.
+  const lensTitle =
+    activeLens === "default" || activeLens === "yours" || !activeLensMeta
+      ? SITE_TITLE
+      : `${activeLensMeta.displayName} ranking · ${SITE_NAME}`;
+  useEffect(() => {
+    document.title = lensTitle;
+  }, [lensTitle]);
 
   return (
     <>

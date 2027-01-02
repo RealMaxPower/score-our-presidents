@@ -2,6 +2,7 @@
 // TypeScript port of compute_rankings.py
 // Apply weight vectors to category nets with Cat 10 proportional renormalization per v1.2 §9.4
 
+import { cache } from "react";
 import { prisma } from "./prisma";
 import {
   LENS_WEIGHTS,
@@ -104,20 +105,36 @@ function pickTwoLabels(
   return chosen.map((n) => CATEGORY_SHORT_LABELS[n]);
 }
 
-async function fetchPresidentsWithScores() {
-  return prisma.president.findMany({
+// Every ranking on the site is computed from these rows: 16 presidents and
+// their 896 expert scores.
+//
+// Only the columns the maths reads are selected. The query used to load every
+// column of every score, sub-criterion and category (notes, era notes,
+// timestamps) and discard them.
+//
+// cache() makes it one query per request however many rankings a page builds.
+// The home page of a signed-in user with saved weights builds ten (nine lenses
+// and "Yours") and used to run this query twice.
+const fetchPresidentsWithScores = cache(async () =>
+  prisma.president.findMany({
     orderBy: { orderIndex: "asc" },
-    include: {
+    select: {
+      id: true,
+      slug: true,
+      displayName: true,
+      party: true,
+      termStart: true,
+      termEnd: true,
       expertScores: {
-        include: {
-          subCriterion: {
-            include: { category: true },
-          },
+        select: {
+          goodScore: true,
+          harmScore: true,
+          subCriterion: { select: { category: { select: { number: true } } } },
         },
       },
     },
-  });
-}
+  })
+);
 
 function rankPresidentsForLens(
   presidents: PresidentWithScores[],

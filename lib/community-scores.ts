@@ -79,15 +79,43 @@ export async function getCommunityScoresForSubCriterion(
 }
 
 /** Get current user's existing score on one (president, sub-criterion). */
-export async function getUserScoreFor(
+const OWN_SCORE_SELECT = {
+  presidentId: true,
+  subCriterionId: true,
+  goodScore: true,
+  harmScore: true,
+  notes: true,
+  evidence: {
+    select: { sourceUrl: true, claim: true, direction: true, sourceType: true },
+  },
+} as const;
+
+type OwnScoreRow = Awaited<ReturnType<typeof ownScoreRows>>[number];
+function ownScoreRows(where: { userId: string; presidentId?: string; subCriterionId?: string }) {
+  return prisma.userScore.findMany({ where, select: OWN_SCORE_SELECT });
+}
+
+/** What the score form needs to show someone their own earlier submission. */
+export type OwnScore = Omit<OwnScoreRow, "presidentId" | "subCriterionId">;
+
+// A signed-in contributor's own scores for a whole page, in one query. Each
+// row of a page used to look its score up separately: 56 queries on a
+// president's page, 16 on a sub-criterion's.
+
+/** One user's scores for one president, keyed by sub-criterion id. */
+export async function getOwnScoresForPresident(
   userId: string,
-  presidentId: string,
+  presidentId: string
+): Promise<Map<string, OwnScore>> {
+  const rows = await ownScoreRows({ userId, presidentId });
+  return new Map(rows.map((r) => [r.subCriterionId, r]));
+}
+
+/** One user's scores for one sub-criterion, keyed by president id. */
+export async function getOwnScoresForSubCriterion(
+  userId: string,
   subCriterionId: string
-) {
-  return prisma.userScore.findUnique({
-    where: {
-      userId_presidentId_subCriterionId: { userId, presidentId, subCriterionId },
-    },
-    include: { evidence: true },
-  });
+): Promise<Map<string, OwnScore>> {
+  const rows = await ownScoreRows({ userId, subCriterionId });
+  return new Map(rows.map((r) => [r.presidentId, r]));
 }
