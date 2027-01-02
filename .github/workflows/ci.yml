@@ -84,6 +84,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install Python dependencies
-        run: pip install pyyaml
-      - name: Recompute lens-weighted rankings
-        run: python3 scripts/compute_rankings.py
+        run: pip install pyyaml==6.0.3
+      # Fails if the Python implementation, its copy of the lens weights, or
+      # the score files no longer match the locked fixture that the
+      # TypeScript implementation is also tested against.
+      - name: Check lens-weighted rankings against the locked fixture
+        run: python3 scripts/compute_rankings.py --check

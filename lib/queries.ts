@@ -5,6 +5,7 @@ import {
   LENS_WEIGHTS,
   type CategoryWeights,
 } from "./rankings";
+import { subCriterionNet } from "./rankings-math";
 
 export interface EvidenceItem {
   sourceUrl: string | null;
@@ -58,7 +59,7 @@ export interface PresidentScorecard {
   inOffice: boolean;
   catTenStatus: string;
   partialTermNote: string | null;
-  weightedTotalDefault: number;
+  weightedTotalDefault: number | null;
   catTenDropped: boolean;
   categories: CategoryBlock[];
 }
@@ -130,10 +131,7 @@ export async function getPresidentBySlug(
             evidence: [],
           };
         }
-        const net =
-          score.goodScore !== null && score.harmScore !== null
-            ? score.goodScore - score.harmScore
-            : null;
+        const net = subCriterionNet(score);
         return {
           id: sub.id,
           number: sub.number,
@@ -161,12 +159,7 @@ export async function getPresidentBySlug(
         };
       });
 
-    const scorableSubCount = subRows.filter(
-      (s) =>
-        s.goodScore !== null &&
-        s.harmScore !== null &&
-        !(s.goodScore === 0 && s.harmScore === 0)
-    ).length;
+    const scorableSubCount = subRows.filter((s) => s.net !== null).length;
 
     return {
       id: cat.id,
@@ -260,10 +253,8 @@ export async function getSubCriterionByNumber(
   if (!sub) return null;
 
   const scores: PresidentScoreOnSub[] = sub.expertScores.map((s) => {
-    const net =
-      s.goodScore !== null && s.harmScore !== null
-        ? s.goodScore - s.harmScore
-        : null;
+    // null for unscored AND for era-N/A (0/0): neither is a rankable net.
+    const net = subCriterionNet(s);
     return {
       presidentId: s.president.id,
       slug: s.president.slug,
